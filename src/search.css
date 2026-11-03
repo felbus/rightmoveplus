@@ -56,8 +56,121 @@ html.rmx-grid-on .wrapper:has(#l-searchResults) {
   min-width: 118px;
   font-weight: 700;
 }
-.rmx-landfilter__count {
+
+/* Hide: a dropdown of checkboxes for the manual services (oil, septic tank…). */
+.rmx-hidefilter {
+  position: relative;
+  color: var(--rmx-ink);
+  font-size: 13px;
+}
+.rmx-hidefilter[hidden] {
+  display: none;
+}
+.rmx-hidefilter > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px 6px 12px;
+  border: 1px solid var(--rmx-line);
+  border-radius: 8px;
+  background: #fff;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+.rmx-hidefilter > summary::-webkit-details-marker {
+  display: none;
+}
+.rmx-hidefilter > summary:hover,
+.rmx-hidefilter[open] > summary {
+  border-color: var(--rmx-ink);
+}
+.rmx-hidefilter > summary:focus {
+  outline: none;
+}
+.rmx-hidefilter > summary:focus-visible {
+  outline: 2px solid var(--rmx-accent-ink);
+  outline-offset: 2px;
+}
+.rmx-hidefilter__value {
+  font-weight: 700;
+  white-space: nowrap;
+}
+.rmx-hidefilter.is-set .rmx-hidefilter__value {
+  color: var(--rmx-warn);
+}
+.rmx-hidefilter__caret {
+  width: 7px;
+  height: 7px;
+  margin: -3px 2px 0 -2px;
+  border-right: 1.8px solid currentColor;
+  border-bottom: 1.8px solid currentColor;
+  transform: rotate(45deg);
+}
+.rmx-hidefilter[open] .rmx-hidefilter__caret {
+  margin-top: 3px;
+  transform: rotate(-135deg);
+}
+.rmx-hidefilter__panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 1000;
+  display: grid;
+  gap: 12px;
+  width: 260px;
+  padding: 14px 16px;
+  border: 1px solid var(--rmx-line);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgba(38, 38, 55, 0.18);
+}
+.rmx-hidefilter__group {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.rmx-hidefilter__group legend {
+  margin-bottom: 4px;
+  padding: 0;
   color: var(--rmx-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.rmx-hidefilter__group label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.rmx-hidefilter__group input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--rmx-warn);
+  cursor: pointer;
+}
+.rmx-hidefilter__note {
+  margin: 0;
+  color: var(--rmx-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* Matches so far, while a filter is set. */
+.rmx-filtercount {
+  color: var(--rmx-muted);
+  font-size: 13px;
+}
+.rmx-filtercount:empty {
+  display: none;
 }
 
 .rmx-grid {

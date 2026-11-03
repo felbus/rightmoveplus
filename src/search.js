@@ -6,10 +6,11 @@
   // Search pages are a Next.js app; property pages are not (see property.js).
   if (window.top !== window || !document.getElementById('__NEXT_DATA__')) return;
 
-  const { TABS, h, icon, segmented, idFromHref, mediaUrl, openModal, agentName, acresBadges, featureBadges, manualBadges, propertyAcres, propertyFeatures, propertyManual } = RMX;
+  const { TABS, h, icon, segmented, idFromHref, mediaUrl, openModal, agentName, acresBadges, featureBadges, manualBadges, MANUAL_SERVICES, propertyAcres, propertyFeatures, propertyManual } = RMX;
 
   const VIEW_KEY = 'rmx:view';
   const LAND_KEY = 'rmx:minAcres';
+  const HIDE_KEY = 'rmx:hideManual';
   // The land slider's stops, in acres; 0 is any.
   const LAND_STEPS = [0, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5, 10, 20, 50];
   const SEARCH_API = '/api/property-search/listing/search';
@@ -20,6 +21,7 @@
   const state = {
     view: localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'grid',
     minAcres: LAND_STEPS.find(a => a > 0 && a === Number(localStorage.getItem(LAND_KEY))) || 0,
+    hide: new Set(readHidden()), // manual services ticked under Hide, by name ("Oil")
     url: null,          // URL the current results were requested for
     status: 'idle',     // idle | loading | ready | error
     props: [],          // results shown in the grid, in page order
@@ -34,6 +36,15 @@
 
   // ---------------------------------------------------------------------------
   // Search results data
+
+  function readHidden() {
+    try {
+      const names = JSON.parse(localStorage.getItem(HIDE_KEY) || '[]');
+      return MANUAL_SERVICES.map(s => s.name).filter(name => names.includes(name));
+    } catch {
+      return [];
+    }
+  }
 
   function readNextData() {
     try {
@@ -163,11 +174,11 @@
       more.replaceChildren('Couldn’t load more properties.',
         h('button', { class: 'rmx-btn', type: 'button', onclick: () => { state.moreFailed = false; loadMore(); } }, 'Try again'));
     } else if (filtering() && landPending()) {
-      more.replaceChildren(h('span', { class: 'rmx-spinner' }), 'Checking listings for land…');
+      more.replaceChildren(h('span', { class: 'rmx-spinner' }), 'Checking listings’ details…');
     } else if (state.next != null) {
       more.replaceChildren();
     } else {
-      const matches = filtering() && ` ${n(matchCount())} with ${acresText(state.minAcres)}.`;
+      const matches = filtering() && ` ${n(matchCount())} ${filterText()}.`;
       const shown = state.props.length;
       if (state.total > 1008 && shown < state.total) { // Rightmove stops after 42 pages of 24
         more.replaceChildren(`That’s the first ${n(shown)} of ${n(state.total)} properties, as many as Rightmove lists for one search.${matches || ''} Narrow the search to see the rest.`);
@@ -180,28 +191,81 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Land filter: a slider that hides cards with less land than it's set to. The acres are
-  // mostly in the full description, so while it's set every card's property page is fetched,
-  // not just those near the screen, and the next page waits until they have been.
+  // Filters: a Land slider that hides cards with less land than it's set to, and Hide, a
+  // dropdown of checkboxes that hides cards mentioning the manual services ticked (oil, septic
+  // tank…). Both are mostly in the full description, so while either is set every card's
+  // property page is fetched, not just those near the screen, and the next page waits until
+  // they have been.
 
-  const filtering = () => state.view === 'grid' && state.minAcres > 0;
+  const filtering = () => state.view === 'grid' && (state.minAcres > 0 || state.hide.size > 0);
   const acresText = a => `${a === 1 ? '1 acre' : `${a} acres`} or more`;
   const matchCount = () => gridEl().querySelectorAll('.rmx-card:not([hidden])').length;
+  const hiddenNames = () => MANUAL_SERVICES.map(s => s.name).filter(name => state.hide.has(name));
+
+  // "with 5 acres or more and without oil or septic tank"
+  function filterText() {
+    const names = hiddenNames().map(name => (name === name.toUpperCase() ? name : name.toLowerCase()));
+    const without = names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : names[0];
+    return [state.minAcres > 0 && `with ${acresText(state.minAcres)}`, without && `without ${without}`]
+      .filter(Boolean).join(' and ');
+  }
 
   const landFilter = {};
   landFilter.value = h('span', { class: 'rmx-landfilter__value' });
-  landFilter.count = h('span', { class: 'rmx-landfilter__count' });
   landFilter.input = h('input', {
     type: 'range', min: 0, max: LAND_STEPS.length - 1, step: 1,
     value: LAND_STEPS.indexOf(state.minAcres), 'aria-label': 'Least land, in acres',
     oninput: e => setMinAcres(LAND_STEPS[e.target.value]),
   });
   landFilter.el = h('div', { class: 'rmx-landfilter' },
-    h('span', { class: 'rmx-landfilter__label' }, 'Land'), landFilter.input, landFilter.value, landFilter.count);
+    h('span', { class: 'rmx-landfilter__label' }, 'Land'), landFilter.input, landFilter.value);
+
+  // Hide: the services grouped by the utility they're under, as on a property's page.
+  const HIDE_GROUPS = { heating: 'Heating', sewerage: 'Drainage', water: 'Water' };
+  const HIDE_HINTS = { 'Private drainage': 'Private drainage where the listing doesn’t say what kind' };
+  const hideFilter = {};
+  hideFilter.value = h('span', { class: 'rmx-hidefilter__value' });
+  hideFilter.boxes = MANUAL_SERVICES.map(({ name }) => h('input', {
+    type: 'checkbox', value: name, checked: state.hide.has(name),
+    onchange: e => setHidden(name, e.target.checked),
+  }));
+  hideFilter.el = h('details', { class: 'rmx-hidefilter' },
+    h('summary', { 'aria-label': 'Hide listings that mention' },
+      h('span', { class: 'rmx-landfilter__label' }, 'Hide'), hideFilter.value, h('span', { class: 'rmx-hidefilter__caret', 'aria-hidden': 'true' })),
+    h('div', { class: 'rmx-hidefilter__panel' },
+      Object.entries(HIDE_GROUPS).map(([field, heading]) => h('fieldset', { class: 'rmx-hidefilter__group' },
+        h('legend', null, heading),
+        MANUAL_SERVICES.map((s, i) => s.field === field &&
+          h('label', { title: HIDE_HINTS[s.name] }, hideFilter.boxes[i], s.name)))),
+      h('p', { class: 'rmx-hidefilter__note' },
+        'Hides listings that mention them. One that doesn’t say may still have them.')));
+  // Closes on a click outside it or Esc.
+  document.addEventListener('click', e => {
+    if (hideFilter.el.open && !hideFilter.el.contains(e.target)) hideFilter.el.open = false;
+  }, true);
+  hideFilter.el.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !hideFilter.el.open) return;
+    hideFilter.el.open = false;
+    hideFilter.el.querySelector('summary').focus();
+  });
+
+  // Matches so far, beside the filters.
+  const filterCount = h('span', { class: 'rmx-filtercount' });
 
   function setMinAcres(acres) {
     state.minAcres = acres;
     localStorage.setItem(LAND_KEY, String(acres));
+    applyFilters();
+  }
+
+  function setHidden(name, hide) {
+    if (hide) state.hide.add(name);
+    else state.hide.delete(name);
+    localStorage.setItem(HIDE_KEY, JSON.stringify(hiddenNames()));
+    applyFilters();
+  }
+
+  function applyFilters() {
     for (const el of gridEl().querySelectorAll('.rmx-card')) filterCard(el);
     checkAllLand();
     showFilterCount();
@@ -210,9 +274,16 @@
   }
 
   // A card's land is its largest amount in acres; until its description has been read, that
-  // is from the search result alone.
+  // is from the search result alone. While services are ticked under Hide, a card waits
+  // hidden until its description has been read, so it doesn't show and then vanish.
   function filterCard(el) {
-    el.hidden = filtering() && !(el.rmxAcres >= state.minAcres);
+    el.hidden = filtering() && !matchesFilters(el);
+  }
+
+  function matchesFilters(el) {
+    if (state.minAcres > 0 && !(el.rmxAcres >= state.minAcres)) return false;
+    if (state.hide.size && (el.rmxChecking || el.rmxManual.some(name => state.hide.has(name)))) return false;
+    return true;
   }
 
   // Text is only set when it changes: setting it at all is a mutation, and mutations sync().
@@ -225,8 +296,11 @@
       const loaded = state.props.length;
       const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
       set(landFilter.value, state.minAcres ? acresText(state.minAcres) : 'Any');
+      const hidden = hiddenNames();
+      set(hideFilter.value, !hidden.length ? 'None' : hidden.length <= 2 ? hidden.join(', ') : `${hidden.length} services`);
+      hideFilter.el.classList.toggle('is-set', hidden.length > 0);
       const unread = filtering() ? [...gridEl().querySelectorAll('.rmx-card')].filter(c => c.rmxFailed).length : 0;
-      set(landFilter.count, filtering() && loaded
+      set(filterCount, filtering() && loaded
         ? `${matchCount().toLocaleString('en-GB')} of ${loaded.toLocaleString('en-GB')} loaded${landPending() ? ', checking…' : ''}${unread ? ` (${unread.toLocaleString('en-GB')} couldn’t be read)` : ''}`
         : '');
     });
@@ -264,10 +338,10 @@
         state.view = view;
         localStorage.setItem(VIEW_KEY, view);
         sync();
-        setMinAcres(state.minAcres); // the filter only applies to the grid
+        applyFilters(); // the filters only apply to the grid
       }),
-      landFilter.el);
-    landFilter.el.hidden = state.view !== 'grid';
+      landFilter.el, hideFilter.el, filterCount);
+    for (const el of [landFilter.el, hideFilter.el, filterCount]) el.hidden = state.view !== 'grid';
     showFilterCount();
     const header = list.parentElement.querySelector('[class*="ResultsHeader_resultsHeader"]');
     if (header) {
@@ -312,10 +386,13 @@
     const manual = h('div', { class: 'rmx-card__row' });
     const showLand = (pd, checking, failed) => {
       const acres = propertyAcres(pd, p);
+      const services = propertyManual(pd, p);
       land.replaceChildren(h('span', { class: 'rmx-card__label' }, 'Land'), ...acresBadges(acres, checking, failed));
       style.replaceChildren(h('span', { class: 'rmx-card__label' }, 'Style'), ...featureBadges(propertyFeatures(pd, p), checking, failed));
-      manual.replaceChildren(h('span', { class: 'rmx-card__label' }, 'Manual'), ...manualBadges(propertyManual(pd, p), checking, failed));
+      manual.replaceChildren(h('span', { class: 'rmx-card__label' }, 'Manual'), ...manualBadges(services, checking, failed));
       el.rmxAcres = Math.max(0, ...acres.map(a => a.value));
+      el.rmxManual = services.map(s => s.name);
+      el.rmxChecking = Boolean(checking);
       el.rmxFailed = Boolean(failed);
       filterCard(el);
       showFilterCount();
@@ -368,9 +445,9 @@
     return el;
   }
 
-  // Acres and style on the cards. The search result's key features and summary are read
-  // straight away; the full description is on the property page, fetched a few at a time as
-  // cards come near the screen (or all of them, while the land filter is set).
+  // Acres, style and manual services on the cards. The search result's key features and
+  // summary are read straight away; the full description is on the property page, fetched a
+  // few at a time as cards come near the screen (or all of them, while a filter is set).
   const landChecks = new WeakMap(); // card → fetches its property page and shows the acres and style
   const landQueue = []; // { cardEl, check }
   let landFetches = 0;

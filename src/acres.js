@@ -146,5 +146,9 @@
     return new DOMParser().parseFromString(html.replace(/<(br|\/p|\/li|\/h\d)\b/gi, '\n$&'), 'text/html').body.textContent;
   }
 
-  Object.assign(globalThis.RMX, { propertyAcres, propertyFeatures, propertyManual });
+  // The manual services, in order, with the utilities field each is under (heating, sewerage,
+  // water): the choices for the filter that hides them.
+  const MANUAL_SERVICES = MANUAL.map(({ name, field }) => ({ name, field }));
+
+  Object.assign(globalThis.RMX, { MANUAL_SERVICES, propertyAcres, propertyFeatures, propertyManual });
 })();
