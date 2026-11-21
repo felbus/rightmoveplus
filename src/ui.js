@@ -22,6 +22,8 @@
     list: '<path d="M4 5h16M4 12h16M4 19h16"/>',
     external: '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>',
     close: '<path d="M6 6l12 12M18 6L6 18"/>',
+    hide: '<path d="M3 3l18 18M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 8.6 4.2 10 7-.5 1.1-1.3 2.3-2.3 3.4M6.6 6.6C4.6 7.9 3 9.9 2 12c1.4 2.8 5 7 10 7 1.9 0 3.6-.6 5.1-1.5M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+    show: '<path d="M2 12c1.4-2.8 5-7 10-7s8.6 4.2 10 7c-1.4 2.8-5 7-10 7S3.4 14.8 2 12z"/><circle cx="12" cy="12" r="3"/>',
   };
 
   const TABS = [
@@ -93,6 +95,12 @@
       h('button', { class: 'rmx-tab', type: 'button', role: 'tab', 'data-tab': tab, onclick: () => showTab(tab) },
         icon(tab), label));
     modal.pageLink = h('a', { class: 'rmx-btn', target: '_blank', rel: 'noopener' }, 'Open page', icon('external'));
+    // An extra button from the page that opened the window, e.g. Hide property on search results.
+    modal.actionBtn = h('button', { class: 'rmx-btn rmx-btn--action', type: 'button', hidden: true, onclick: () => {
+      const run = modal.action?.run;
+      closeModal();
+      run?.();
+    } });
     modal.body = h('div', { class: 'rmx-modal__body' });
     modal.el = h('div', { class: 'rmx-modal', hidden: true, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Property' },
       h('div', { class: 'rmx-modal__backdrop', onclick: closeModal }),
@@ -101,6 +109,7 @@
           modal.title,
           h('nav', { class: 'rmx-tabs', role: 'tablist' }, modal.tabs),
           h('div', { class: 'rmx-modal__tools' },
+            modal.actionBtn,
             modal.pageLink,
             h('button', { class: 'rmx-iconbtn', type: 'button', 'aria-label': 'Close', title: 'Close (Esc)', onclick: closeModal },
               icon('close')))),
@@ -110,11 +119,15 @@
 
   // `listing` is the property's search result, if there is one: it fills the title, map and
   // gallery until the property page has been fetched. `photo` ({ set: 'photos' | 'plans',
-  // index }) is where the gallery starts.
-  function openModal(id, tab, { listing, photo } = {}) {
+  // index }) is where the gallery starts. `action` ({ label, icon, run }) adds a button
+  // beside Open page that closes the window and runs `run`.
+  function openModal(id, tab, { listing, photo, action } = {}) {
     if (!modal.el) buildModal();
     if (modal.id !== id) loadModal(id, listing);
     modal.photo = photo || null;
+    modal.action = action || null;
+    modal.actionBtn.hidden = !action;
+    if (action) modal.actionBtn.replaceChildren(icon(action.icon), action.label);
     document.documentElement.classList.add('rmx-modal-open');
     modal.el.hidden = false;
     modal.el.querySelector('.rmx-modal__panel').focus();

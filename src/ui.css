@@ -448,7 +448,7 @@ html.rmx-modal-open body {
     grid-row: 2;
     justify-self: center;
   }
-  .rmx-modal__tools .rmx-btn {
+  .rmx-modal__tools .rmx-btn:not(.rmx-btn--action) {
     display: none;
   }
 }

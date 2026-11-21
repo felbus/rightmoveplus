@@ -1,16 +1,13 @@
 // Rightmove Plus on search pages: grid view for the results, and Details, Gallery and Map
 // buttons that open the quick-look modal (ui.js) instead of navigating to the property page.
-(() => {
+(async () => {
   'use strict';
 
   // Search pages are a Next.js app; property pages are not (see property.js).
   if (window.top !== window || !document.getElementById('__NEXT_DATA__')) return;
 
-  const { TABS, h, icon, segmented, idFromHref, mediaUrl, openModal, agentName, acresBadges, featureBadges, manualBadges, MANUAL_SERVICES, propertyAcres, propertyFeatures, propertyManual } = RMX;
+  const { TABS, h, icon, segmented, idFromHref, mediaUrl, openModal, agentName, acresBadges, featureBadges, manualBadges, MANUAL_SERVICES, propertyAcres, propertyFeatures, propertyManual, store } = RMX;
 
-  const VIEW_KEY = 'rmx:view';
-  const LAND_KEY = 'rmx:minAcres';
-  const HIDE_KEY = 'rmx:hideManual';
   // The land slider's stops, in acres; 0 is any.
   const LAND_STEPS = [0, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5, 10, 20, 50];
   const SEARCH_API = '/api/property-search/listing/search';
@@ -18,10 +15,15 @@
   const initialUrl = location.href;
   const initialData = readNextData();
 
+  await store.ready; // settings and hidden properties (store.js)
+  const { settings } = store;
+
   const state = {
-    view: localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'grid',
-    minAcres: LAND_STEPS.find(a => a > 0 && a === Number(localStorage.getItem(LAND_KEY))) || 0,
-    hide: new Set(readHidden()), // manual services ticked under Hide, by name ("Oil")
+    view: settings.view === 'list' ? 'list' : 'grid',
+    minAcres: LAND_STEPS.find(a => a > 0 && a === Number(settings.minAcres)) || 0,
+    // manual services ticked under Hide, by name ("Oil")
+    hide: new Set(MANUAL_SERVICES.map(s => s.name).filter(name => [].concat(settings.hideManual || []).includes(name))),
+    showHidden: false,  // hidden properties shown greyed out, for this visit only
     url: null,          // URL the current results were requested for
     status: 'idle',     // idle | loading | ready | error
     props: [],          // results shown in the grid, in page order
@@ -36,15 +38,6 @@
 
   // ---------------------------------------------------------------------------
   // Search results data
-
-  function readHidden() {
-    try {
-      const names = JSON.parse(localStorage.getItem(HIDE_KEY) || '[]');
-      return MANUAL_SERVICES.map(s => s.name).filter(name => names.includes(name));
-    } catch {
-      return [];
-    }
-  }
 
   function readNextData() {
     try {
@@ -178,7 +171,11 @@
     } else if (state.next != null) {
       more.replaceChildren();
     } else {
-      const matches = filtering() && ` ${n(matchCount())} ${filterText()}.`;
+      const dismissed = gridEl().querySelectorAll('.rmx-card.is-dismissed').length;
+      const matches = [
+        filtering() && ` ${n(matchCount())} ${filterText()}.`,
+        dismissed && !state.showHidden && ` ${n(dismissed)} you’ve hidden ${dismissed === 1 ? 'isn’t' : 'aren’t'} shown.`,
+      ].filter(Boolean).join('');
       const shown = state.props.length;
       if (state.total > 1008 && shown < state.total) { // Rightmove stops after 42 pages of 24
         more.replaceChildren(`That’s the first ${n(shown)} of ${n(state.total)} properties, as many as Rightmove lists for one search.${matches || ''} Narrow the search to see the rest.`);
@@ -199,7 +196,7 @@
 
   const filtering = () => state.view === 'grid' && (state.minAcres > 0 || state.hide.size > 0);
   const acresText = a => `${a === 1 ? '1 acre' : `${a} acres`} or more`;
-  const matchCount = () => gridEl().querySelectorAll('.rmx-card:not([hidden])').length;
+  const matchCount = () => gridEl().querySelectorAll('.rmx-card:not([hidden]):not(.is-dismissed)').length;
   const hiddenNames = () => MANUAL_SERVICES.map(s => s.name).filter(name => state.hide.has(name));
 
   // "with 5 acres or more and without oil or septic tank"
@@ -220,48 +217,53 @@
   landFilter.el = h('div', { class: 'rmx-landfilter' },
     h('span', { class: 'rmx-landfilter__label' }, 'Land'), landFilter.input, landFilter.value);
 
+  // A dropdown in the toolbar: a button showing `label` and a value, which opens `panel`.
+  // Closes on a click outside it or Esc.
+  function menu(className, label, title, ...panel) {
+    const value = h('span', { class: 'rmx-menu__value' });
+    const el = h('details', { class: `rmx-menu ${className}` },
+      h('summary', { title },
+        h('span', { class: 'rmx-landfilter__label' }, label), value, h('span', { class: 'rmx-menu__caret', 'aria-hidden': 'true' })),
+      h('div', { class: 'rmx-menu__panel' }, ...panel));
+    document.addEventListener('click', e => {
+      if (el.open && !el.contains(e.target)) el.open = false;
+    }, true);
+    el.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || !el.open) return;
+      el.open = false;
+      el.querySelector('summary').focus();
+    });
+    return { el, value };
+  }
+
   // Hide: the services grouped by the utility they're under, as on a property's page.
   const HIDE_GROUPS = { heating: 'Heating', sewerage: 'Drainage', water: 'Water' };
   const HIDE_HINTS = { 'Private drainage': 'Private drainage where the listing doesn’t say what kind' };
-  const hideFilter = {};
-  hideFilter.value = h('span', { class: 'rmx-hidefilter__value' });
-  hideFilter.boxes = MANUAL_SERVICES.map(({ name }) => h('input', {
+  const hideBoxes = MANUAL_SERVICES.map(({ name }) => h('input', {
     type: 'checkbox', value: name, checked: state.hide.has(name),
     onchange: e => setHidden(name, e.target.checked),
   }));
-  hideFilter.el = h('details', { class: 'rmx-hidefilter' },
-    h('summary', { 'aria-label': 'Hide listings that mention' },
-      h('span', { class: 'rmx-landfilter__label' }, 'Hide'), hideFilter.value, h('span', { class: 'rmx-hidefilter__caret', 'aria-hidden': 'true' })),
-    h('div', { class: 'rmx-hidefilter__panel' },
-      Object.entries(HIDE_GROUPS).map(([field, heading]) => h('fieldset', { class: 'rmx-hidefilter__group' },
-        h('legend', null, heading),
-        MANUAL_SERVICES.map((s, i) => s.field === field &&
-          h('label', { title: HIDE_HINTS[s.name] }, hideFilter.boxes[i], s.name)))),
-      h('p', { class: 'rmx-hidefilter__note' },
-        'Hides listings that mention them. One that doesn’t say may still have them.')));
-  // Closes on a click outside it or Esc.
-  document.addEventListener('click', e => {
-    if (hideFilter.el.open && !hideFilter.el.contains(e.target)) hideFilter.el.open = false;
-  }, true);
-  hideFilter.el.addEventListener('keydown', e => {
-    if (e.key !== 'Escape' || !hideFilter.el.open) return;
-    hideFilter.el.open = false;
-    hideFilter.el.querySelector('summary').focus();
-  });
+  const hideFilter = menu('rmx-hidefilter', 'Hide', 'Hide listings that mention these services',
+    Object.entries(HIDE_GROUPS).map(([field, heading]) => h('fieldset', { class: 'rmx-hidefilter__group' },
+      h('legend', null, heading),
+      MANUAL_SERVICES.map((s, i) => s.field === field &&
+        h('label', { title: HIDE_HINTS[s.name] }, hideBoxes[i], s.name)))),
+    h('p', { class: 'rmx-menu__note' },
+      'Hides listings that mention them. One that doesn’t say may still have them.'));
 
   // Matches so far, beside the filters.
   const filterCount = h('span', { class: 'rmx-filtercount' });
 
   function setMinAcres(acres) {
     state.minAcres = acres;
-    localStorage.setItem(LAND_KEY, String(acres));
+    store.setSetting('minAcres', acres);
     applyFilters();
   }
 
   function setHidden(name, hide) {
     if (hide) state.hide.add(name);
     else state.hide.delete(name);
-    localStorage.setItem(HIDE_KEY, JSON.stringify(hiddenNames()));
+    store.setSetting('hideManual', hiddenNames());
     applyFilters();
   }
 
@@ -275,9 +277,10 @@
 
   // A card's land is its largest amount in acres; until its description has been read, that
   // is from the search result alone. While services are ticked under Hide, a card waits
-  // hidden until its description has been read, so it doesn't show and then vanish.
+  // hidden until its description has been read, so it doesn't show and then vanish. A
+  // property you've hidden stays out unless the hidden ones are being shown.
   function filterCard(el) {
-    el.hidden = filtering() && !matchesFilters(el);
+    el.hidden = (el.classList.contains('is-dismissed') && !state.showHidden) || (filtering() && !matchesFilters(el));
   }
 
   function matchesFilters(el) {
@@ -299,11 +302,162 @@
       const hidden = hiddenNames();
       set(hideFilter.value, !hidden.length ? 'None' : hidden.length <= 2 ? hidden.join(', ') : `${hidden.length} services`);
       hideFilter.el.classList.toggle('is-set', hidden.length > 0);
+      showHiddenCount();
       const unread = filtering() ? [...gridEl().querySelectorAll('.rmx-card')].filter(c => c.rmxFailed).length : 0;
       set(filterCount, filtering() && loaded
         ? `${matchCount().toLocaleString('en-GB')} of ${loaded.toLocaleString('en-GB')} loaded${landPending() ? ', checking…' : ''}${unread ? ` (${unread.toLocaleString('en-GB')} couldn’t be read)` : ''}`
         : '');
     });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Hidden properties: the × on a card (or Hide property in the quick-look window) hides that
+  // property on every visit until it's unhidden. They're saved in the extension's storage
+  // (store.js), so other open tabs hide it too. A hidden property whose price has dropped
+  // since shows again, marked, until it's hidden again at the new price.
+
+  const n = count => count.toLocaleString('en-GB');
+  const longDate = at => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  const shortDate = at => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const cardTitle = p => (p.propertyTypeFullDescription || 'Property').replace(/\s+(for sale|to rent)$/i, '');
+
+  // The price as a number, when the listing shows one ("POA" listings still carry a number).
+  function priceOf(p) {
+    const shown = p.price?.displayPrices?.[0]?.displayPrice || '';
+    const amount = Number(p.price?.amount);
+    return /\d/.test(shown) && amount > 0 ? { amount, frequency: p.price.frequency || null, text: shown } : null;
+  }
+
+  // What's remembered about a property when it's hidden.
+  function hiddenInfo(p) {
+    const price = priceOf(p);
+    return { price: price?.amount ?? null, frequency: price?.frequency ?? null, priceText: price?.text ?? null,
+      title: cardTitle(p), address: p.displayAddress || null };
+  }
+
+  // 'hidden'; 'reduced' (hidden, but cheaper now, so it shows again); or null (not hidden).
+  function hiddenStatus(p) {
+    const entry = store.hidden.get(String(p.id));
+    if (!entry) return null;
+    const now = priceOf(p);
+    return now && entry.price && now.amount < entry.price && now.frequency === entry.frequency ? 'reduced' : 'hidden';
+  }
+
+  // Shows on a card whether its property is hidden: greyed out with Unhide (while hidden
+  // properties are being shown), or a "Reduced since you hid it" badge.
+  function markHidden(el) {
+    const p = el.rmxProperty;
+    const status = hiddenStatus(p);
+    const entry = store.hidden.get(String(p.id));
+    const button = el.querySelector('.rmx-card__hide');
+    const badge = el.querySelector('.rmx-badge--since');
+    const hiddenNow = status === 'hidden';
+    if (el.classList.contains('is-dismissed') !== hiddenNow || el.rmxStatus !== status) {
+      el.rmxStatus = status;
+      el.classList.toggle('is-dismissed', hiddenNow);
+      button.classList.toggle('is-unhide', hiddenNow);
+      button.replaceChildren(...(hiddenNow ? ['Unhide'] : [icon('close')]));
+      button.setAttribute('aria-label', hiddenNow ? 'Unhide this property' : 'Hide this property');
+      badge.hidden = !status;
+      badge.textContent = status === 'reduced' ? 'Reduced since you hid it' : status ? `Hidden ${shortDate(entry.at)}` : '';
+    }
+    button.title = hiddenNow
+      ? `You hid this on ${longDate(entry.at)}. Click to show it again.`
+      : 'Hide this property. It won’t show in the grid again unless its price drops.';
+    badge.title = status === 'reduced'
+      ? `You hid this on ${longDate(entry.at)} at ${entry.priceText}. It’s now ${priceOf(p).text}.`
+      : status ? `You hid this on ${longDate(entry.at)}.` : '';
+    filterCard(el);
+  }
+
+  function hideCard(p) {
+    const id = String(p.id);
+    const before = store.hidden.get(id);
+    store.hideProperty(id, hiddenInfo(p));
+    toast(`Hidden: ${cardTitle(p)}${p.displayAddress ? `, ${p.displayAddress}` : ''}.`, () => store.restoreProperty(id, before));
+  }
+
+  function unhideCard(p) {
+    const id = String(p.id);
+    const before = store.hidden.get(id);
+    store.unhideProperty(id);
+    toast(`Showing again: ${cardTitle(p)}${p.displayAddress ? `, ${p.displayAddress}` : ''}.`, () => store.restoreProperty(id, before));
+  }
+
+  const toggleHidden = p => (hiddenStatus(p) === 'hidden' ? unhideCard(p) : hideCard(p));
+
+  // Cards follow changes made here and in other tabs.
+  store.onHiddenChange(ids => {
+    for (const id of ids) {
+      const el = gridEl().querySelector(`.rmx-card[data-rmx-id="${CSS.escape(id)}"]`);
+      if (el) markHidden(el);
+    }
+    showFilterCount();
+    renderMore();
+    watchMore();
+  });
+
+  // A message at the bottom of the window with an Undo button, for a few seconds.
+  const toastEl = h('div', { class: 'rmx-toast', role: 'status', hidden: true });
+  let toastTimer;
+  function toast(text, undo) {
+    clearTimeout(toastTimer);
+    toastEl.replaceChildren(h('span', null, text),
+      undo && h('button', { type: 'button', onclick: () => { closeToast(); undo(); } }, 'Undo'));
+    toastEl.hidden = false;
+    if (!toastEl.isConnected) document.body.append(toastEl);
+    toastTimer = setTimeout(closeToast, 8000);
+  }
+  function closeToast() {
+    clearTimeout(toastTimer);
+    toastEl.hidden = true;
+  }
+
+  // Hidden: how many you've hidden, a switch to show them greyed out, and a copy as a file.
+  const hiddenMenuText = h('p', { class: 'rmx-hiddenmenu__count' });
+  const hiddenMenuStatus = h('p', { class: 'rmx-hiddenmenu__status', role: 'status' });
+  const importInput = h('input', {
+    type: 'file', accept: '.json,application/json', hidden: true,
+    onchange: async e => {
+      const file = e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        const added = await store.importHidden(await file.text());
+        hiddenMenuStatus.textContent = added
+          ? `Added ${n(added)} hidden ${added === 1 ? 'property' : 'properties'} from ${file.name}.`
+          : `Every property in ${file.name} is hidden already.`;
+      } catch (err) {
+        hiddenMenuStatus.textContent = err.message;
+      }
+    },
+  });
+  const hiddenMenu = menu('rmx-hiddenmenu', 'Hidden', 'Properties you’ve hidden with the × on a card',
+    hiddenMenuText,
+    h('label', { class: 'rmx-hiddenmenu__show' },
+      h('input', { type: 'checkbox', onchange: e => { state.showHidden = e.target.checked; applyFilters(); } }),
+      'Show them, greyed out, to unhide any'),
+    h('p', { class: 'rmx-menu__note' },
+      'A hidden property stays out of the grid on every visit, until you unhide it. If its price drops, it shows again, marked “Reduced since you hid it”.'),
+    h('div', { class: 'rmx-hiddenmenu__file' },
+      h('button', { class: 'rmx-btn', type: 'button', title: 'Download the list of hidden properties as a file',
+        onclick: () => {
+          const saved = store.exportHidden();
+          hiddenMenuStatus.textContent = `Saved a file of ${n(saved)} hidden ${saved === 1 ? 'property' : 'properties'} to your downloads.`;
+        } }, 'Save a copy'),
+      h('button', { class: 'rmx-btn', type: 'button', title: 'Add the properties in a saved file to the hidden ones',
+        onclick: () => importInput.click() }, 'Load a copy'),
+      importInput),
+    hiddenMenuStatus);
+
+  function showHiddenCount() {
+    const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+    const total = store.hidden.size;
+    const here = gridEl().querySelectorAll('.rmx-card.is-dismissed').length;
+    set(hiddenMenu.value, total ? n(total) : 'None');
+    set(hiddenMenuText, !total
+      ? 'You haven’t hidden any properties. Click the × on a card to hide it.'
+      : `You’ve hidden ${n(total)} ${total === 1 ? 'property' : 'properties'}. ${n(here)} ${here === 1 ? 'is' : 'are'} in the results loaded so far.`);
   }
 
   // ---------------------------------------------------------------------------
@@ -336,12 +490,12 @@
     toolbar ||= h('div', { class: 'rmx-toolbar' },
       segmented([['list', 'List', 'list'], ['grid', 'Grid', 'grid']], state.view, view => {
         state.view = view;
-        localStorage.setItem(VIEW_KEY, view);
+        store.setSetting('view', view);
         sync();
         applyFilters(); // the filters only apply to the grid
       }),
-      landFilter.el, hideFilter.el, filterCount);
-    for (const el of [landFilter.el, hideFilter.el, filterCount]) el.hidden = state.view !== 'grid';
+      landFilter.el, hideFilter.el, hiddenMenu.el, filterCount);
+    for (const el of [landFilter.el, hideFilter.el, hiddenMenu.el, filterCount]) el.hidden = state.view !== 'grid';
     showFilterCount();
     const header = list.parentElement.querySelector('[class*="ResultsHeader_resultsHeader"]');
     if (header) {
@@ -376,7 +530,7 @@
     const update = p.addedOrReduced || '';
     const reduced = /^reduced/i.test(update);
     const isNew = !reduced && /today|yesterday/i.test(update);
-    const title = (p.propertyTypeFullDescription || 'Property').replace(/\s+(for sale|to rent)$/i, '');
+    const title = cardTitle(p);
     const tenure = p.tenure?.tenureType && p.tenure.tenureType !== 'NOT_SPECIFIED'
       ? p.tenure.tenureType.charAt(0) + p.tenure.tenureType.slice(1).toLowerCase().replace(/_/g, ' ')
       : null;
@@ -412,7 +566,8 @@
         h('span', { class: 'rmx-badges' },
           p.displayStatus && h('span', { class: 'rmx-badge rmx-badge--status' }, p.displayStatus),
           reduced && h('span', { class: 'rmx-badge rmx-badge--reduced' }, 'Reduced'),
-          isNew && h('span', { class: 'rmx-badge rmx-badge--new' }, 'New')),
+          isNew && h('span', { class: 'rmx-badge rmx-badge--new' }, 'New'),
+          h('span', { class: 'rmx-badge rmx-badge--since', hidden: true })),
         h('span', { class: 'rmx-pills' },
           p.numberOfImages > 0 && h('span', { class: 'rmx-pill' }, icon('camera'), String(p.numberOfImages)),
           p.numberOfFloorplans > 0 && h('span', { class: 'rmx-pill', title: 'Floorplan' }, icon('plan')),
@@ -435,8 +590,12 @@
         agent && h('div', { class: 'rmx-card__row rmx-card__agent', title: agent },
           h('span', { class: 'rmx-card__label' }, 'Agent'), h('span', null, agent)),
         h('div', { class: 'rmx-card__meta' }, update)),
-      actionBar());
+      actionBar(),
+      // Outside the photo's link, so a click doesn't open the property.
+      h('button', { class: 'rmx-card__hide', type: 'button', onclick: () => toggleHidden(p) }));
+    el.rmxProperty = p;
     showLand(null, true);
+    markHidden(el);
     landChecks.set(el, () => RMX.fetchProperty(id).then(pd => showLand(pd), err => {
       warnUnread(id, err);
       showLand(null, false, err.message || String(err));
@@ -542,7 +701,12 @@
     if (!id) return;
     e.preventDefault();
     e.stopPropagation();
-    openModal(id, tab, { listing: state.byId.get(id) });
+    const listing = state.byId.get(id);
+    // In the grid, the window can hide the property too.
+    const action = listing && state.view === 'grid' && (hiddenStatus(listing) === 'hidden'
+      ? { label: 'Unhide property', icon: 'show', run: () => unhideCard(listing) }
+      : { label: 'Hide property', icon: 'hide', run: () => hideCard(listing) });
+    openModal(id, tab, { listing, action });
   }
 
   // ---------------------------------------------------------------------------

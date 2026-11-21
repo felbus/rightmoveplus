@@ -4,7 +4,7 @@
 
 # Rightmove Plus
 
-A Chrome extension that makes Rightmove easier to browse. Search results become a full-width grid that keeps scrolling through every result. Each card shows the land its listing mentions, and you can filter by acres or hide listings with oil heating, a septic tank and the like. Photos, floorplans and maps open in a quick-look window without leaving the page, and the adverts are gone.
+A Chrome extension that makes Rightmove easier to browse. Search results become a full-width grid that keeps scrolling through every result. Each card shows the land its listing mentions, and you can filter by acres or hide listings with oil heating, a septic tank and the like. Click the × on a property you've ruled out and it stays out of your searches for good. Photos, floorplans and maps open in a quick-look window without leaving the page, and the adverts are gone.
 
 ![Search results in the grid, with land, style and agent on every card](screenshots/grid.jpg)
 
@@ -17,6 +17,7 @@ Search results (sale and rent) as a grid of cards, using the full window width. 
 - **Style** highlights **Open plan** (open plan, open-plan, openplan) and **Modern** (the word itself, not "modernised") when the listing mentions them. Hover for the sentences.
 - **Manual** shows in red any service that needs doing by hand: **Oil** or **LPG** heating (to order in), a **Septic tank**, **Cesspit** or **Treatment plant** (to have emptied), **Private drainage** when the kind isn't named, and a **Private water** supply such as a borehole. It reads the listing's text and the utilities on its page (heating, sewerage, water). Hover for where it's mentioned. "Oil" only counts next to a heating word ("oil-fired", "oil central heating", "heating: oil"), so "oiled oak floors" doesn't. "Not mentioned" doesn't mean mains, only that the listing doesn't say. The [Hide filter](#hide-filter) can leave these listings out.
 - **Agent** shows the branch marketing the property.
+- **×**, at the top right of the photo, hides the property on every visit from now on. See [Hiding properties](#hiding-properties).
 
 The full description and utilities live on the property's own page, so they're fetched as cards scroll into view and a card can show "Checking details…" for a moment. If a listing's page can't be read, the card says "Couldn't read listing" (hover for why) and only its search summary counts.
 
@@ -37,6 +38,26 @@ The largest amount can be land the property doesn't own, such as "set within a 2
 It works like the land slider. Every loaded listing's description and utilities are checked, the next page waits until they have been, and the count shows the matches so far. A listing stays hidden until its page has been read, so it doesn't appear and then vanish. If a page can't be read, only the search summary counts. The Land and Hide filters can be used together.
 
 It can only hide what a listing says. One that doesn't mention oil or a septic tank may still have one. **Private drainage** covers listings that say "private drainage" without naming the kind, so tick Septic tank, Cesspit and Treatment plant as well to leave out all drainage that isn't mains.
+
+## Hiding properties
+
+The **×** on a card hides that property. It disappears from the grid straight away, and a bar at the bottom of the window offers **Undo** for a few seconds. **Hide property**, at the top of the quick-look window, does the same.
+
+A hidden property stays out of the grid on every visit and every search from then on, until you unhide it. That holds after closing the tab, restarting Chrome or restarting the computer. Other open Rightmove tabs hide it at the same moment. At the end of the results, the grid says how many properties you've hidden from that search.
+
+**Hidden**, in the toolbar, shows how many properties you've hidden. It opens a menu with:
+
+- **Show them, greyed out, to unhide any.** Hidden properties in the results show greyed out, each with the date you hid it and an **Unhide** button. This lasts until you leave the page.
+- **Save a copy** downloads the list of hidden properties as a file (`rightmove-plus-hidden-<date>.json`).
+- **Load a copy** adds the properties in a saved file to the hidden ones. Properties hidden in both keep the entry already here.
+
+If a hidden property's price drops, it shows again with a **Reduced since you hid it** badge. Hover over the badge for the date you hid it and the price then and now. Click × to hide it again at the new price. Listings with no price shown, such as "POA" (price on application), never come back this way.
+
+The list is kept in Chrome's storage for this extension. Rightmove can't clear it, and clearing cookies or site data doesn't either. Reloading the extension after a code change keeps it. **Removing the extension from Chrome deletes the list**, so save a copy first. The list is only in this Chrome profile; it isn't copied to other computers.
+
+Rightmove gives each listing a number, and that is what's hidden. If a property is relisted, for example with a new agent, it gets a new number and shows again.
+
+Hiding only applies to the grid. Rightmove's own list view still shows every property.
 
 ## Quick look
 
@@ -74,21 +95,22 @@ Ad networks are blocked on rightmove.co.uk (`rules/ads.json`). Leftover ad slots
 2. Turn on **Developer mode** (top right).
 3. Click **Load unpacked** and select this folder.
 
-After editing any file, click the reload icon on the extension's card and refresh Rightmove.
+After editing any file, click the reload icon on the extension's card and refresh Rightmove. Reloading keeps your hidden properties and settings; removing the extension deletes them.
 
 ## How it works
 
 | File | Role |
 | --- | --- |
-| `src/search.js` | Search pages: the grid with infinite scroll, the toolbar (List / Grid, the land slider and the Hide filter) and the card buttons. Reads results from the page's `__NEXT_DATA__`, then from `/api/property-search/listing/search` for later pages and when you change filters. |
+| `src/search.js` | Search pages: the grid with infinite scroll, the toolbar (List / Grid, the land slider, the Hide filter and the Hidden menu), the card buttons and the × that hides a property. Reads results from the page's `__NEXT_DATA__`, then from `/api/property-search/listing/search` for later pages and when you change filters. |
 | `src/property.js` | Property pages: the Gallery / Floorplans / Map bar, and routes Rightmove's `#/media`, `#/floorplan` and `#/map` links to the quick-look window. |
-| `src/ui.js` | The quick-look window (Details, Gallery, Map), the land, style and manual badges, and DOM helpers, shared by both pages. |
+| `src/ui.js` | The quick-look window (Details, Gallery, Map, and Hide property on search results), the land, style and manual badges, and DOM helpers, shared by both pages. |
 | `src/acres.js` | Finds amounts in acres in a listing's text, as labels and values for the cards, the gallery and the land filter. Rightmove's own size in acres is the floor area converted, so it isn't used. Also finds mentions of open plan and modern (Style), and of oil, LPG, septic tanks, cesspits, treatment plants, private drainage and private water (Manual), in the text and in the page's utilities. Lists those services for the Hide filter. |
+| `src/store.js` | Saves the hidden properties and the settings (List / Grid, Land, Hide) in the extension's storage in Chrome (`chrome.storage.local`), tells open tabs when they change, and saves and loads copies of the hidden properties as a file. |
 | `src/model.js` | Decodes a property page's embedded `__PAGE_MODEL` (photos, floorplans, location, description): read from the current page on a property page, fetched otherwise. |
 | `src/frame.js` | Marks a property page shown inside the quick-look window so the header and footer are hidden. |
 | `src/site.css` | Hides ad slots on every Rightmove page and frame. |
 | `src/ui.css` | Styles for the quick-look window and the shared buttons and badges. |
-| `src/search.css` | Styles for the grid, the toolbar and its filters. |
+| `src/search.css` | Styles for the grid, the toolbar and its menus, the × on cards and the Undo bar. |
 | `src/property.css` | Styles for the property page bar. |
 | `rules/ads.json` | Network rules that block ad requests initiated by rightmove.co.uk. |
 

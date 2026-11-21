@@ -57,16 +57,16 @@ html.rmx-grid-on .wrapper:has(#l-searchResults) {
   font-weight: 700;
 }
 
-/* Hide: a dropdown of checkboxes for the manual services (oil, septic tank…). */
-.rmx-hidefilter {
+/* Dropdowns in the toolbar: Hide (services) and Hidden (properties). */
+.rmx-menu {
   position: relative;
   color: var(--rmx-ink);
   font-size: 13px;
 }
-.rmx-hidefilter[hidden] {
+.rmx-menu[hidden] {
   display: none;
 }
-.rmx-hidefilter > summary {
+.rmx-menu > summary {
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -78,28 +78,25 @@ html.rmx-grid-on .wrapper:has(#l-searchResults) {
   cursor: pointer;
   user-select: none;
 }
-.rmx-hidefilter > summary::-webkit-details-marker {
+.rmx-menu > summary::-webkit-details-marker {
   display: none;
 }
-.rmx-hidefilter > summary:hover,
-.rmx-hidefilter[open] > summary {
+.rmx-menu > summary:hover,
+.rmx-menu[open] > summary {
   border-color: var(--rmx-ink);
 }
-.rmx-hidefilter > summary:focus {
+.rmx-menu > summary:focus {
   outline: none;
 }
-.rmx-hidefilter > summary:focus-visible {
+.rmx-menu > summary:focus-visible {
   outline: 2px solid var(--rmx-accent-ink);
   outline-offset: 2px;
 }
-.rmx-hidefilter__value {
+.rmx-menu__value {
   font-weight: 700;
   white-space: nowrap;
 }
-.rmx-hidefilter.is-set .rmx-hidefilter__value {
-  color: var(--rmx-warn);
-}
-.rmx-hidefilter__caret {
+.rmx-menu__caret {
   width: 7px;
   height: 7px;
   margin: -3px 2px 0 -2px;
@@ -107,11 +104,11 @@ html.rmx-grid-on .wrapper:has(#l-searchResults) {
   border-bottom: 1.8px solid currentColor;
   transform: rotate(45deg);
 }
-.rmx-hidefilter[open] .rmx-hidefilter__caret {
+.rmx-menu[open] .rmx-menu__caret {
   margin-top: 3px;
   transform: rotate(-135deg);
 }
-.rmx-hidefilter__panel {
+.rmx-menu__panel {
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
@@ -124,6 +121,26 @@ html.rmx-grid-on .wrapper:has(#l-searchResults) {
   border-radius: 10px;
   background: #fff;
   box-shadow: 0 12px 32px rgba(38, 38, 55, 0.18);
+}
+.rmx-menu__panel p {
+  margin: 0;
+}
+.rmx-menu__note {
+  color: var(--rmx-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.rmx-menu input[type="checkbox"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  cursor: pointer;
+}
+
+/* Hide: checkboxes for the manual services (oil, septic tank…). */
+.rmx-hidefilter.is-set .rmx-menu__value {
+  color: var(--rmx-warn);
 }
 .rmx-hidefilter__group {
   display: grid;
@@ -150,18 +167,44 @@ html.rmx-grid-on .wrapper:has(#l-searchResults) {
   font-weight: 500;
   cursor: pointer;
 }
-.rmx-hidefilter__group input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
+.rmx-hidefilter input {
   accent-color: var(--rmx-warn);
+}
+
+/* Hidden: the properties hidden with the × on a card. */
+.rmx-hiddenmenu .rmx-menu__panel {
+  width: 300px;
+}
+.rmx-hiddenmenu__count {
+  font-size: 14px;
+  line-height: 1.45;
+}
+.rmx-hiddenmenu__show {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
   cursor: pointer;
 }
-.rmx-hidefilter__note {
-  margin: 0;
-  color: var(--rmx-muted);
+.rmx-hiddenmenu input {
+  accent-color: var(--rmx-ink);
+}
+.rmx-hiddenmenu__file {
+  display: flex;
+  gap: 8px;
+}
+.rmx-hiddenmenu__file .rmx-btn {
+  cursor: pointer;
+}
+.rmx-hiddenmenu__status {
+  color: var(--rmx-accent-ink);
   font-size: 12px;
   line-height: 1.45;
+}
+.rmx-hiddenmenu__status:empty {
+  display: none;
 }
 
 /* Matches so far, while a filter is set. */
@@ -210,6 +253,7 @@ html.rmx-grid-on :has(#rmx-grid) ~ * {
 }
 
 .rmx-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -222,6 +266,54 @@ html.rmx-grid-on :has(#rmx-grid) ~ * {
 }
 .rmx-card[hidden] {
   display: none;
+}
+/* A property you've hidden, while the hidden ones are being shown. */
+.rmx-card.is-dismissed > :not(.rmx-card__hide) {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+
+/* The × that hides a property, over the top right of the photo; Unhide on a hidden one. */
+.rmx-card__hide {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 4px rgba(10, 10, 20, 0.25);
+  color: var(--rmx-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  opacity: 0.85;
+  transition: opacity 0.15s, background 0.15s, color 0.15s;
+}
+.rmx-card:hover .rmx-card__hide,
+.rmx-card__hide:focus-visible {
+  opacity: 1;
+}
+.rmx-card__hide:hover {
+  background: var(--rmx-ink);
+  color: #fff;
+}
+.rmx-card__hide .rmx-icon svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2.2;
+}
+.rmx-card__hide.is-unhide {
+  padding: 0 14px;
+  background: var(--rmx-ink);
+  color: #fff;
+  opacity: 1;
 }
 .rmx-card:hover {
   box-shadow: 0 10px 28px rgba(38, 38, 55, 0.14);
@@ -281,6 +373,14 @@ html.rmx-grid-on :has(#rmx-grid) ~ * {
 .rmx-badge--new {
   background: var(--rmx-accent);
   color: #043b31;
+}
+.rmx-badge--since {
+  background: var(--rmx-ink);
+  color: #fff;
+  cursor: help;
+}
+.rmx-badge[hidden] {
+  display: none;
 }
 
 .rmx-pills {
@@ -407,3 +507,42 @@ html.rmx-grid-on :has(#rmx-grid) ~ * {
   background: #fff;
 }
 
+
+/* "Hidden: …  Undo" at the bottom of the window, for a few seconds after hiding a property. */
+.rmx-toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  z-index: 2147482000;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: min(640px, calc(100vw - 32px));
+  padding: 12px 14px 12px 18px;
+  border-radius: 10px;
+  background: var(--rmx-ink);
+  box-shadow: 0 12px 32px rgba(10, 10, 20, 0.3);
+  color: #fff;
+  font-size: 14px;
+  transform: translateX(-50%);
+}
+.rmx-toast[hidden] {
+  display: none;
+}
+.rmx-toast > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rmx-toast button {
+  flex: none;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--rmx-accent);
+  color: #043b31;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
