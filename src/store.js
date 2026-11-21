@@ -1,5 +1,6 @@
 // Saved data, in the extension's own storage in Chrome (chrome.storage.local): the properties
-// you've hidden, and the settings (List / Grid, Land, Hide). Rightmove can't clear this
+// you've hidden, and the settings (List / Grid, Land, Hide, and the price range a search had
+// before a price band was chosen). Rightmove can't clear this
 // storage, and clearing cookies or site data doesn't either; removing the extension does.
 //
 // Each hidden property is its own entry, "hidden:<property number>", so two tabs hiding
@@ -50,7 +51,7 @@
 
   // Writes fail once the extension has been reloaded or updated under an open page.
   function save(promise) {
-    promise.catch(err => console.warn('[Rightmove Plus] Couldn’t save. Reload the page and try again.', err));
+    return promise.catch(err => console.warn('[Rightmove Plus] Couldn’t save. Reload the page and try again.', err));
   }
 
   chrome.storage.onChanged.addListener((changes, areaName) => {
@@ -94,9 +95,10 @@
     for (const fn of listeners) fn([id]);
   }
 
+  // Resolves once it's saved, e.g. before leaving the page.
   function setSetting(name, value) {
     settings[name] = value;
-    save(area.set({ [SETTING + name]: value }));
+    return save(area.set({ [SETTING + name]: value }));
   }
 
   // Called with the property numbers whose hidden state changed, in this tab or another.

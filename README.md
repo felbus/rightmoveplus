@@ -4,7 +4,7 @@
 
 # Rightmove Plus
 
-A Chrome extension that makes Rightmove easier to browse. Search results become a full-width grid that keeps scrolling through every result. Each card shows the land its listing mentions, and you can filter by acres, view one price band at a time (the £800k's, then the £900k's), or hide listings with oil heating, a septic tank and the like. Click the × on a property you've ruled out and it stays out of your searches for good. Photos, floorplans and maps open in a quick-look window without leaving the page, and the adverts are gone.
+A Chrome extension that makes Rightmove easier to browse. Search results become a full-width grid that keeps scrolling through every result. Each card shows the land its listing mentions, and you can filter by acres, step through prices £100,000 at a time (the £700k's, then the £800k's), or hide listings with oil heating, a septic tank and the like. Click the × on a property you've ruled out and it stays out of your searches for good. Photos, floorplans and maps open in a quick-look window without leaving the page, and the adverts are gone.
 
 ![Search results in the grid, with land, style and agent on every card](screenshots/grid.jpg)
 
@@ -23,7 +23,7 @@ The full description and utilities live on the property's own page, so they're f
 
 ## Land filter
 
-![The land slider set to 1–5 acres and the £900k price band chosen](screenshots/land-filter.jpg)
+![The land slider set to 1–5 acres, with the £900k price band chosen](screenshots/land-filter.jpg)
 
 The **Land** slider next to List / Grid has two handles. The left one sets the least land and the right one the most, each from 0.1 to 50 acres. At the far left the least is Any, and at the far right the most is Any. The value beside the slider says what's set: "1–5 acres", "1 acre or more", "Up to 5 acres" or "Any". The handles can't cross. Your setting is remembered.
 
@@ -35,11 +35,15 @@ The largest amount can be land the property doesn't own, such as "set within a 2
 
 ## Price bands
 
-**Price**, under the other filters, is a row of buttons, one for each price band among the results loaded so far. **£800k** shows only listings priced £800,000 to £899,999, **£900k** shows £900,000 to £999,999, and so on (**£1.2m** is £1,200,000 to £1,299,999). **All** shows every price again. Rents go in bands of £250 a month (**£1,250** is £1,250 to £1,499 a month). Hover a button for its range and how many loaded listings are in it.
+**Price**, under the other filters, is a row of buttons that is always there on sale searches: **£500k**, **£600k**, **£700k**, **£800k**, **£900k**, **£1.0m**, **£1.1m**, **£1.2m**, **£1.3m** and **£1.4m**, each a band of £100,000. **£700k** means £700,000 to £799,999, and **£1.4m** means £1,400,000 to £1,499,999.
 
-Rightmove's own price filter includes both ends, so £800,000 to £900,000 also shows houses at exactly £900,000. The bands don't overlap.
+Clicking a band changes Rightmove's own price filter, and the page reloads with Rightmove's results for it. For example, **£700k** sets the filter to £700,000 to £800,000. Rightmove then returns every property in that range, however many there are, rather than the grid picking them out of a longer list. Rightmove's filter includes both ends, so the grid hides the listings at exactly £800,000; those belong to the £800k band. The count beside the filters says how many are left ("37 of 44 loaded").
 
-The bands come from the results loaded so far, so more can appear as the grid loads more pages. With a band chosen, the grid keeps loading pages until enough matches fill the screen. Listings with no price shown, such as "POA" (price on application), are in no band. The choice lasts for that search only. It works with the Land and Hide filters, and the count beside them shows the matches.
+**All** goes back to the price range the search had before you chose a band, such as £800,000 to £1,500,000. Hover over it to see which. The band you're on shows as selected, and it's still selected if you come back to the same search later.
+
+Rightmove's price dropdown doesn't list every £100,000 above £1 million. For the £1.1m, £1.2m, £1.3m and £1.4m bands, Rightmove still searches the band correctly, but its dropdown may not show the price.
+
+The row isn't shown for rentals.
 
 ## Hide filter
 

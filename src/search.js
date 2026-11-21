@@ -22,7 +22,6 @@
     view: settings.view === 'list' ? 'list' : 'grid',
     minAcres: LAND_STEPS.find(a => a > 0 && a === Number(settings.minAcres)) || 0,
     maxAcres: LAND_STEPS.find(a => a > 0 && a === Number(settings.maxAcres)) || Infinity,
-    priceBand: null,    // lowest price of the price band shown (800000), or null for all; this search only
     // manual services ticked under Hide, by name ("Oil")
     hide: new Set(MANUAL_SERVICES.map(s => s.name).filter(name => [].concat(settings.hideManual || []).includes(name))),
     showHidden: false,  // hidden properties shown greyed out, for this visit only
@@ -67,7 +66,6 @@
 
   async function load() {
     const url = (state.url = location.href);
-    state.priceBand = null; // the bands come from this search's results
     state.request?.abort();
     state.more?.abort();
     state.more = null;
@@ -193,15 +191,15 @@
   // ---------------------------------------------------------------------------
   // Filters: a Land slider with two handles that hides cards with less or more land than it's
   // set to; Hide, a dropdown of checkboxes that hides cards mentioning the manual services
-  // ticked (oil, septic tank…); and Price, a row of buttons that shows one price band at a
-  // time. Land and services are mostly in the full description, so while either is set every
-  // card's property page is fetched, not just those near the screen, and the next page waits
-  // until they have been. Prices are in the search results.
+  // ticked (oil, septic tank…); and Price, a row of buttons that sets Rightmove's price filter
+  // to one £100,000 band. Land and services are mostly in the full description, so while either
+  // is set every card's property page is fetched, not just those near the screen, and the next
+  // page waits until they have been. Prices are in the search results.
 
   const landSet = () => state.minAcres > 0 || state.maxAcres < Infinity;
   // Filters that need every listing's full description.
   const checkingAll = () => state.view === 'grid' && (landSet() || state.hide.size > 0);
-  const filtering = () => checkingAll() || (state.view === 'grid' && state.priceBand != null);
+  const filtering = () => checkingAll() || (state.view === 'grid' && currentBand() != null);
   const matchCount = () => gridEl().querySelectorAll('.rmx-card:not([hidden]):not(.is-dismissed)').length;
   const hiddenNames = () => MANUAL_SERVICES.map(s => s.name).filter(name => state.hide.has(name));
   const acresAmount = a => (a === 1 ? '1 acre' : `${a} acres`);
@@ -220,7 +218,7 @@
     const names = hiddenNames().map(name => (name === name.toUpperCase() ? name : name.toLowerCase()));
     const without = names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : names[0];
     const parts = [
-      state.priceBand != null && `priced ${bandRange(state.priceBand)}`,
+      currentBand() != null && `priced ${bandRange(currentBand())}`,
       landSet() && `with ${landText().replace(/^Up/, 'up')}`,
       without && `without ${without}`,
     ].filter(Boolean);
@@ -343,7 +341,8 @@
   }
 
   function matchesFilters(el) {
-    if (state.priceBand != null && bandOf(el.rmxProperty) !== state.priceBand) return false;
+    const band = currentBand();
+    if (band != null && Number(el.rmxProperty.price?.amount) >= band + BAND) return false;
     if (state.minAcres > 0 && !(el.rmxAcres >= state.minAcres)) return false;
     if (state.maxAcres < Infinity && (el.rmxChecking || el.rmxAcres > state.maxAcres)) return false;
     if (state.hide.size && (el.rmxChecking || el.rmxManual.some(name => state.hide.has(name)))) return false;
@@ -351,70 +350,79 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Price: a row of buttons, one for each price band among the results loaded so far, to
-  // see one band at a time: "£800k" is £800,000 to £899,999. Sale prices go in bands of
-  // £100,000; rents in bands of £250 a month. Listings with no price shown ("POA") are in no
-  // band. The choice lasts for this search only.
+  // Price: a row of buttons, always the same, one for each £100,000 band from £500,000 to
+  // £1,499,999. "£700k" changes Rightmove's own price filter to £700,000 to £800,000, so
+  // Rightmove returns every property in the band, however many there are, and the grid then
+  // hides those at exactly £800,000 (Rightmove's price filter includes both ends). All goes
+  // back to the price range the search had before a band was chosen. Sale searches only.
 
-  const SALE_BAND = 100000;
-  const RENT_BAND = 250;
-  const PER_MONTH = { weekly: 52 / 12, monthly: 1, quarterly: 1 / 3, yearly: 1 / 12, annual: 1 / 12 };
-  const renting = () => state.channel === 'RENT';
+  const BAND = 100000;
+  const PRICE_BANDS = Array.from({ length: 10 }, (_, i) => 500000 + i * BAND); // £500k … £1.4m
   const pounds = amount => `£${Math.round(amount).toLocaleString('en-GB')}`;
+  const bandLabel = band => (band < 1e6 ? `£${band / 1000}k` : `£${(band / 1e6).toFixed(1)}m`);
+  const bandRange = band => `${pounds(band)} to ${pounds(band + BAND - 1)}`;
 
-  // The lowest price of the listing's band, or null.
-  function bandOf(p) {
-    const price = priceOf(p);
-    if (!price) return null;
-    if (!renting()) return Math.floor(price.amount / SALE_BAND) * SALE_BAND;
-    const monthly = price.amount * (PER_MONTH[String(price.frequency).toLowerCase()] ?? NaN);
-    return Number.isFinite(monthly) ? Math.floor(monthly / RENT_BAND) * RENT_BAND : null;
+  // The band the search is on: its price filter is exactly one of the bands. Otherwise null.
+  function currentBand() {
+    const q = new URLSearchParams(location.search);
+    const min = Number(q.get('minPrice'));
+    return PRICE_BANDS.includes(min) && Number(q.get('maxPrice')) === min + BAND ? min : null;
   }
 
-  // "£800k", "£1.2m"; "£1,250" for rents.
-  function bandLabel(band) {
-    if (renting()) return pounds(band);
-    return band < 1e6 ? `£${band / 1000}k` : `£${(band / 1e6).toFixed(1)}m`;
+  // "£800,000 to £1,500,000", "£800,000 or more", "up to £1,500,000" or "any price".
+  function rangeText({ min, max } = {}) {
+    if (min && max) return `${pounds(min)} to ${pounds(max)}`;
+    if (min) return `${pounds(min)} or more`;
+    if (max) return `up to ${pounds(max)}`;
+    return 'any price';
   }
 
-  // "£800,000 to £899,999"; "£1,250 to £1,499 a month".
-  const bandRange = band => (renting()
-    ? `${pounds(band)} to ${pounds(band + RENT_BAND - 1)} a month`
-    : `${pounds(band)} to ${pounds(band + SALE_BAND - 1)}`);
+  // Changes the search's price filter, which reloads the page with Rightmove's new results.
+  async function goToBand(band) {
+    const url = new URL(location.href);
+    const q = url.searchParams;
+    if (band != null) {
+      if (currentBand() == null) {
+        await store.setSetting('priceBefore', { min: Number(q.get('minPrice')) || null, max: Number(q.get('maxPrice')) || null });
+      }
+      q.set('minPrice', band);
+      q.set('maxPrice', band + BAND);
+    } else {
+      const { min, max } = settings.priceBefore || {};
+      if (min) q.set('minPrice', min);
+      else q.delete('minPrice');
+      if (max) q.set('maxPrice', max);
+      else q.delete('maxPrice');
+    }
+    q.delete('index');
+    location.assign(url);
+  }
 
-  const priceRow = h('div', { class: 'rmx-pricebands', role: 'group', 'aria-label': 'Price band', hidden: true });
+  const priceButtons = [null, ...PRICE_BANDS].map(band => h('button', {
+    type: 'button', 'data-band': band ?? '',
+    title: band == null ? null
+      : `${bandRange(band)}. Sets Rightmove’s price filter to ${pounds(band)} to ${pounds(band + BAND)} and hides those at exactly ${pounds(band + BAND)}.`,
+  }, band == null ? 'All' : bandLabel(band)));
+  const priceRow = h('div', { class: 'rmx-pricebands', role: 'group', 'aria-label': 'Price band', hidden: true },
+    h('span', { class: 'rmx-landfilter__label' }, 'Price'),
+    h('div', { class: 'rmx-seg' }, priceButtons));
   priceRow.addEventListener('click', e => {
     const button = e.target.closest('button');
-    if (!button) return;
-    state.priceBand = button.dataset.band ? Number(button.dataset.band) : null;
-    renderPriceBands();
-    applyFilters();
+    if (!button || button.getAttribute('aria-pressed') === 'true') return;
+    for (const b of priceButtons) b.setAttribute('aria-pressed', String(b === button));
+    goToBand(button.dataset.band ? Number(button.dataset.band) : null);
   });
 
-  // Rebuilt only when the bands, their counts or the choice change: changes are mutations,
-  // and mutations sync().
-  function renderPriceBands() {
-    const counts = new Map();
-    for (const p of state.props) {
-      const band = bandOf(p);
-      if (band != null && !store.hidden.has(String(p.id))) counts.set(band, (counts.get(band) || 0) + 1);
+  // Attributes only: the page's observer watches for added and removed elements, not these.
+  function showPriceBands() {
+    const band = currentBand();
+    priceRow.hidden = state.view !== 'grid' || state.channel === 'RENT';
+    for (const b of priceButtons) {
+      b.setAttribute('aria-pressed', String((b.dataset.band ? Number(b.dataset.band) : null) === band));
     }
-    if (state.priceBand != null && !counts.has(state.priceBand)) counts.set(state.priceBand, 0);
-    const bands = [...counts.keys()].sort((a, b) => a - b);
-    const key = [state.view, state.priceBand, renting(), ...bands.map(b => `${b}:${counts.get(b)}`)].join('|');
-    if (priceRow.rmxKey === key) return;
-    priceRow.rmxKey = key;
-    priceRow.hidden = state.view !== 'grid' || bands.length < 2;
-    const button = (band, label, title) => h('button', {
-      type: 'button', 'data-band': band ?? '', 'aria-pressed': String(band === state.priceBand), title,
-    }, label);
-    const n = count => count.toLocaleString('en-GB');
-    priceRow.replaceChildren(
-      h('span', { class: 'rmx-landfilter__label' }, 'Price'),
-      h('div', { class: 'rmx-seg' },
-        button(null, 'All', 'Every price'),
-        bands.map(band => button(band, bandLabel(band),
-          `${bandRange(band)}: ${n(counts.get(band))} of the listings loaded so far`))));
+    priceButtons[0].title = band == null
+      ? 'Every price in the search'
+      : `Back to ${rangeText(settings.priceBefore)}, the price range before you chose a band`;
   }
 
   // Text is only set when it changes: setting it at all is a mutation, and mutations sync().
@@ -434,7 +442,7 @@
       hideAll.checked = all;
       hideAll.indeterminate = hidden.length > 0 && !all;
       showHiddenCount();
-      renderPriceBands();
+      showPriceBands();
       const unread = checkingAll() ? [...gridEl().querySelectorAll('.rmx-card')].filter(c => c.rmxFailed).length : 0;
       set(filterCount, filtering() && loaded
         ? `${matchCount().toLocaleString('en-GB')} of ${loaded.toLocaleString('en-GB')} loaded${checkingAll() && landPending() ? ', checking…' : ''}${unread ? ` (${unread.toLocaleString('en-GB')} couldn’t be read)` : ''}`
