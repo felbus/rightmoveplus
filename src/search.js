@@ -21,6 +21,8 @@
   const state = {
     view: settings.view === 'list' ? 'list' : 'grid',
     minAcres: LAND_STEPS.find(a => a > 0 && a === Number(settings.minAcres)) || 0,
+    maxAcres: LAND_STEPS.find(a => a > 0 && a === Number(settings.maxAcres)) || Infinity,
+    priceBand: null,    // lowest price of the price band shown (800000), or null for all; this search only
     // manual services ticked under Hide, by name ("Oil")
     hide: new Set(MANUAL_SERVICES.map(s => s.name).filter(name => [].concat(settings.hideManual || []).includes(name))),
     showHidden: false,  // hidden properties shown greyed out, for this visit only
@@ -65,6 +67,7 @@
 
   async function load() {
     const url = (state.url = location.href);
+    state.priceBand = null; // the bands come from this search's results
     state.request?.abort();
     state.more?.abort();
     state.more = null;
@@ -111,7 +114,7 @@
   // to it. The URL stays on the page it was on.
   async function loadMore() {
     if (state.status !== 'ready' || state.next == null || state.more || state.moreFailed) return;
-    if (filtering() && landPending()) return; // until the cards so far have been checked
+    if (checkingAll() && landPending()) return; // until the cards so far have been checked
     const url = state.url;
     const request = (state.more = new AbortController());
     renderMore();
@@ -166,7 +169,7 @@
     } else if (state.moreFailed) {
       more.replaceChildren('Couldn’t load more properties.',
         h('button', { class: 'rmx-btn', type: 'button', onclick: () => { state.moreFailed = false; loadMore(); } }, 'Try again'));
-    } else if (filtering() && landPending()) {
+    } else if (checkingAll() && landPending()) {
       more.replaceChildren(h('span', { class: 'rmx-spinner' }), 'Checking listings’ details…');
     } else if (state.next != null) {
       more.replaceChildren();
@@ -188,34 +191,88 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Filters: a Land slider that hides cards with less land than it's set to, and Hide, a
-  // dropdown of checkboxes that hides cards mentioning the manual services ticked (oil, septic
-  // tank…). Both are mostly in the full description, so while either is set every card's
-  // property page is fetched, not just those near the screen, and the next page waits until
-  // they have been.
+  // Filters: a Land slider with two handles that hides cards with less or more land than it's
+  // set to; Hide, a dropdown of checkboxes that hides cards mentioning the manual services
+  // ticked (oil, septic tank…); and Price, a row of buttons that shows one price band at a
+  // time. Land and services are mostly in the full description, so while either is set every
+  // card's property page is fetched, not just those near the screen, and the next page waits
+  // until they have been. Prices are in the search results.
 
-  const filtering = () => state.view === 'grid' && (state.minAcres > 0 || state.hide.size > 0);
-  const acresText = a => `${a === 1 ? '1 acre' : `${a} acres`} or more`;
+  const landSet = () => state.minAcres > 0 || state.maxAcres < Infinity;
+  // Filters that need every listing's full description.
+  const checkingAll = () => state.view === 'grid' && (landSet() || state.hide.size > 0);
+  const filtering = () => checkingAll() || (state.view === 'grid' && state.priceBand != null);
   const matchCount = () => gridEl().querySelectorAll('.rmx-card:not([hidden]):not(.is-dismissed)').length;
   const hiddenNames = () => MANUAL_SERVICES.map(s => s.name).filter(name => state.hide.has(name));
+  const acresAmount = a => (a === 1 ? '1 acre' : `${a} acres`);
 
-  // "with 5 acres or more and without oil or septic tank"
+  // "1–5 acres", "1 acre or more", "Up to 5 acres" or "Any".
+  function landText() {
+    const { minAcres: least, maxAcres: most } = state;
+    if (least > 0 && most < Infinity) return `${least}–${acresAmount(most)}`;
+    if (least > 0) return `${acresAmount(least)} or more`;
+    if (most < Infinity) return `Up to ${acresAmount(most)}`;
+    return 'Any';
+  }
+
+  // "priced £800,000 to £899,999, with 1–5 acres and without oil or septic tank"
   function filterText() {
     const names = hiddenNames().map(name => (name === name.toUpperCase() ? name : name.toLowerCase()));
     const without = names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : names[0];
-    return [state.minAcres > 0 && `with ${acresText(state.minAcres)}`, without && `without ${without}`]
-      .filter(Boolean).join(' and ');
+    const parts = [
+      state.priceBand != null && `priced ${bandRange(state.priceBand)}`,
+      landSet() && `with ${landText().replace(/^Up/, 'up')}`,
+      without && `without ${without}`,
+    ].filter(Boolean);
+    return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
   }
 
+  // Land: one slider with a handle for the least land and one for the most. The scale runs
+  // from Any (no least) to Any (no most): 0, 0.1 … 50 acres, then no limit.
+  const LAND_SCALE = [...LAND_STEPS, Infinity];
+  const LAND_TOP = LAND_SCALE.length - 1;
   const landFilter = {};
   landFilter.value = h('span', { class: 'rmx-landfilter__value' });
-  landFilter.input = h('input', {
-    type: 'range', min: 0, max: LAND_STEPS.length - 1, step: 1,
-    value: LAND_STEPS.indexOf(state.minAcres), 'aria-label': 'Least land, in acres',
-    oninput: e => setMinAcres(LAND_STEPS[e.target.value]),
+  const landHandle = (which, label, acres) => h('input', {
+    type: 'range', min: 0, max: LAND_TOP, step: 1, value: LAND_SCALE.indexOf(acres),
+    class: `rmx-range__${which}`, 'aria-label': label,
+    oninput: e => setLand(which, Number(e.target.value)),
   });
+  landFilter.least = landHandle('least', 'Least land, in acres', state.minAcres);
+  landFilter.most = landHandle('most', 'Most land, in acres', state.maxAcres);
+  landFilter.range = h('div', { class: 'rmx-range' }, landFilter.least, landFilter.most);
   landFilter.el = h('div', { class: 'rmx-landfilter' },
-    h('span', { class: 'rmx-landfilter__label' }, 'Land'), landFilter.input, landFilter.value);
+    h('span', { class: 'rmx-landfilter__label' }, 'Land'), landFilter.range, landFilter.value);
+  paintLand();
+
+  // The handles can't cross: the least stays at least one stop below the most.
+  function setLand(which, index) {
+    let least = Number(landFilter.least.value);
+    let most = Number(landFilter.most.value);
+    if (which === 'least') least = Math.min(index, most - 1);
+    else most = Math.max(index, least + 1);
+    landFilter.least.value = least;
+    landFilter.most.value = most;
+    state.minAcres = LAND_SCALE[least];
+    state.maxAcres = LAND_SCALE[most];
+    store.setSetting('minAcres', state.minAcres);
+    store.setSetting('maxAcres', state.maxAcres < Infinity ? state.maxAcres : null);
+    paintLand();
+    applyFilters();
+  }
+
+  // Colours the track between the handles, and keeps the handle in the half it's in on top,
+  // so neither gets stuck under the other at the ends.
+  function paintLand() {
+    const least = Number(landFilter.least.value);
+    const most = Number(landFilter.most.value);
+    landFilter.range.style.setProperty('--least', `${(least / LAND_TOP) * 100}%`);
+    landFilter.range.style.setProperty('--most', `${(most / LAND_TOP) * 100}%`);
+    landFilter.range.classList.toggle('is-least-on-top', least > LAND_TOP / 2);
+    for (const [input, acres, any] of [[landFilter.least, state.minAcres, 'Any least'], [landFilter.most, state.maxAcres, 'Any most']]) {
+      input.setAttribute('aria-valuetext', acres > 0 && acres < Infinity ? acresAmount(acres) : any);
+    }
+  }
 
   // A dropdown in the toolbar: a button showing `label` and a value, which opens `panel`.
   // Closes on a click outside it or Esc.
@@ -236,14 +293,18 @@
     return { el, value };
   }
 
-  // Hide: the services grouped by the utility they're under, as on a property's page.
+  // Hide: All, then the services grouped by the utility they're under, as on a property's page.
   const HIDE_GROUPS = { heating: 'Heating', sewerage: 'Drainage', water: 'Water' };
   const HIDE_HINTS = { 'Private drainage': 'Private drainage where the listing doesn’t say what kind' };
   const hideBoxes = MANUAL_SERVICES.map(({ name }) => h('input', {
     type: 'checkbox', value: name, checked: state.hide.has(name),
-    onchange: e => setHidden(name, e.target.checked),
+    onchange: e => setHidden([name], e.target.checked),
   }));
+  const hideAll = h('input', {
+    type: 'checkbox', onchange: e => setHidden(MANUAL_SERVICES.map(s => s.name), e.target.checked),
+  });
   const hideFilter = menu('rmx-hidefilter', 'Hide', 'Hide listings that mention these services',
+    h('label', { class: 'rmx-hidefilter__all' }, hideAll, 'All of them'),
     Object.entries(HIDE_GROUPS).map(([field, heading]) => h('fieldset', { class: 'rmx-hidefilter__group' },
       h('legend', null, heading),
       MANUAL_SERVICES.map((s, i) => s.field === field &&
@@ -254,15 +315,12 @@
   // Matches so far, beside the filters.
   const filterCount = h('span', { class: 'rmx-filtercount' });
 
-  function setMinAcres(acres) {
-    state.minAcres = acres;
-    store.setSetting('minAcres', acres);
-    applyFilters();
-  }
-
-  function setHidden(name, hide) {
-    if (hide) state.hide.add(name);
-    else state.hide.delete(name);
+  function setHidden(names, hide) {
+    for (const name of names) {
+      if (hide) state.hide.add(name);
+      else state.hide.delete(name);
+    }
+    MANUAL_SERVICES.forEach((s, i) => { hideBoxes[i].checked = state.hide.has(s.name); });
     store.setSetting('hideManual', hiddenNames());
     applyFilters();
   }
@@ -276,17 +334,87 @@
   }
 
   // A card's land is its largest amount in acres; until its description has been read, that
-  // is from the search result alone. While services are ticked under Hide, a card waits
-  // hidden until its description has been read, so it doesn't show and then vanish. A
-  // property you've hidden stays out unless the hidden ones are being shown.
+  // is from the search result alone. While there's a most land, or services are ticked under
+  // Hide, a card waits hidden until its description has been read, so it doesn't show and
+  // then vanish. A listing that mentions no amount counts as no land. A property you've
+  // hidden stays out unless the hidden ones are being shown.
   function filterCard(el) {
     el.hidden = (el.classList.contains('is-dismissed') && !state.showHidden) || (filtering() && !matchesFilters(el));
   }
 
   function matchesFilters(el) {
+    if (state.priceBand != null && bandOf(el.rmxProperty) !== state.priceBand) return false;
     if (state.minAcres > 0 && !(el.rmxAcres >= state.minAcres)) return false;
+    if (state.maxAcres < Infinity && (el.rmxChecking || el.rmxAcres > state.maxAcres)) return false;
     if (state.hide.size && (el.rmxChecking || el.rmxManual.some(name => state.hide.has(name)))) return false;
     return true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Price: a row of buttons, one for each price band among the results loaded so far, to
+  // see one band at a time: "£800k" is £800,000 to £899,999. Sale prices go in bands of
+  // £100,000; rents in bands of £250 a month. Listings with no price shown ("POA") are in no
+  // band. The choice lasts for this search only.
+
+  const SALE_BAND = 100000;
+  const RENT_BAND = 250;
+  const PER_MONTH = { weekly: 52 / 12, monthly: 1, quarterly: 1 / 3, yearly: 1 / 12, annual: 1 / 12 };
+  const renting = () => state.channel === 'RENT';
+  const pounds = amount => `£${Math.round(amount).toLocaleString('en-GB')}`;
+
+  // The lowest price of the listing's band, or null.
+  function bandOf(p) {
+    const price = priceOf(p);
+    if (!price) return null;
+    if (!renting()) return Math.floor(price.amount / SALE_BAND) * SALE_BAND;
+    const monthly = price.amount * (PER_MONTH[String(price.frequency).toLowerCase()] ?? NaN);
+    return Number.isFinite(monthly) ? Math.floor(monthly / RENT_BAND) * RENT_BAND : null;
+  }
+
+  // "£800k", "£1.2m"; "£1,250" for rents.
+  function bandLabel(band) {
+    if (renting()) return pounds(band);
+    return band < 1e6 ? `£${band / 1000}k` : `£${(band / 1e6).toFixed(1)}m`;
+  }
+
+  // "£800,000 to £899,999"; "£1,250 to £1,499 a month".
+  const bandRange = band => (renting()
+    ? `${pounds(band)} to ${pounds(band + RENT_BAND - 1)} a month`
+    : `${pounds(band)} to ${pounds(band + SALE_BAND - 1)}`);
+
+  const priceRow = h('div', { class: 'rmx-pricebands', role: 'group', 'aria-label': 'Price band', hidden: true });
+  priceRow.addEventListener('click', e => {
+    const button = e.target.closest('button');
+    if (!button) return;
+    state.priceBand = button.dataset.band ? Number(button.dataset.band) : null;
+    renderPriceBands();
+    applyFilters();
+  });
+
+  // Rebuilt only when the bands, their counts or the choice change: changes are mutations,
+  // and mutations sync().
+  function renderPriceBands() {
+    const counts = new Map();
+    for (const p of state.props) {
+      const band = bandOf(p);
+      if (band != null && !store.hidden.has(String(p.id))) counts.set(band, (counts.get(band) || 0) + 1);
+    }
+    if (state.priceBand != null && !counts.has(state.priceBand)) counts.set(state.priceBand, 0);
+    const bands = [...counts.keys()].sort((a, b) => a - b);
+    const key = [state.view, state.priceBand, renting(), ...bands.map(b => `${b}:${counts.get(b)}`)].join('|');
+    if (priceRow.rmxKey === key) return;
+    priceRow.rmxKey = key;
+    priceRow.hidden = state.view !== 'grid' || bands.length < 2;
+    const button = (band, label, title) => h('button', {
+      type: 'button', 'data-band': band ?? '', 'aria-pressed': String(band === state.priceBand), title,
+    }, label);
+    const n = count => count.toLocaleString('en-GB');
+    priceRow.replaceChildren(
+      h('span', { class: 'rmx-landfilter__label' }, 'Price'),
+      h('div', { class: 'rmx-seg' },
+        button(null, 'All', 'Every price'),
+        bands.map(band => button(band, bandLabel(band),
+          `${bandRange(band)}: ${n(counts.get(band))} of the listings loaded so far`))));
   }
 
   // Text is only set when it changes: setting it at all is a mutation, and mutations sync().
@@ -298,14 +426,18 @@
       countQueued = false;
       const loaded = state.props.length;
       const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
-      set(landFilter.value, state.minAcres ? acresText(state.minAcres) : 'Any');
+      set(landFilter.value, landText());
       const hidden = hiddenNames();
-      set(hideFilter.value, !hidden.length ? 'None' : hidden.length <= 2 ? hidden.join(', ') : `${hidden.length} services`);
+      const all = hidden.length === MANUAL_SERVICES.length;
+      set(hideFilter.value, !hidden.length ? 'None' : all ? 'All' : hidden.length <= 2 ? hidden.join(', ') : `${hidden.length} services`);
       hideFilter.el.classList.toggle('is-set', hidden.length > 0);
+      hideAll.checked = all;
+      hideAll.indeterminate = hidden.length > 0 && !all;
       showHiddenCount();
-      const unread = filtering() ? [...gridEl().querySelectorAll('.rmx-card')].filter(c => c.rmxFailed).length : 0;
+      renderPriceBands();
+      const unread = checkingAll() ? [...gridEl().querySelectorAll('.rmx-card')].filter(c => c.rmxFailed).length : 0;
       set(filterCount, filtering() && loaded
-        ? `${matchCount().toLocaleString('en-GB')} of ${loaded.toLocaleString('en-GB')} loaded${landPending() ? ', checking…' : ''}${unread ? ` (${unread.toLocaleString('en-GB')} couldn’t be read)` : ''}`
+        ? `${matchCount().toLocaleString('en-GB')} of ${loaded.toLocaleString('en-GB')} loaded${checkingAll() && landPending() ? ', checking…' : ''}${unread ? ` (${unread.toLocaleString('en-GB')} couldn’t be read)` : ''}`
         : '');
     });
   }
@@ -494,7 +626,7 @@
         sync();
         applyFilters(); // the filters only apply to the grid
       }),
-      landFilter.el, hideFilter.el, hiddenMenu.el, filterCount);
+      landFilter.el, hideFilter.el, hiddenMenu.el, filterCount, priceRow);
     for (const el of [landFilter.el, hideFilter.el, hiddenMenu.el, filterCount]) el.hidden = state.view !== 'grid';
     showFilterCount();
     const header = list.parentElement.querySelector('[class*="ResultsHeader_resultsHeader"]');
@@ -632,9 +764,10 @@
     landQueue.push({ cardEl, check });
   }
 
-  // While filtering, every card; otherwise the cards not near the screen go back to waiting.
+  // While a filter needs them, every card; otherwise the cards not near the screen go back
+  // to waiting.
   function checkAllLand() {
-    if (filtering()) {
+    if (checkingAll()) {
       for (const cardEl of gridEl().querySelectorAll('.rmx-card')) queueLand(cardEl);
     } else {
       for (const { cardEl, check } of landQueue.splice(0)) {
@@ -655,7 +788,7 @@
         checkLand();
       });
     }
-    if (filtering()) {
+    if (checkingAll()) {
       showFilterCount();
       renderMore();
       if (!landPending()) watchMore(); // the next page, if the end is near

@@ -4,7 +4,7 @@
 
 # Rightmove Plus
 
-A Chrome extension that makes Rightmove easier to browse. Search results become a full-width grid that keeps scrolling through every result. Each card shows the land its listing mentions, and you can filter by acres or hide listings with oil heating, a septic tank and the like. Click the × on a property you've ruled out and it stays out of your searches for good. Photos, floorplans and maps open in a quick-look window without leaving the page, and the adverts are gone.
+A Chrome extension that makes Rightmove easier to browse. Search results become a full-width grid that keeps scrolling through every result. Each card shows the land its listing mentions, and you can filter by acres, view one price band at a time (the £800k's, then the £900k's), or hide listings with oil heating, a septic tank and the like. Click the × on a property you've ruled out and it stays out of your searches for good. Photos, floorplans and maps open in a quick-look window without leaving the page, and the adverts are gone.
 
 ![Search results in the grid, with land, style and agent on every card](screenshots/grid.jpg)
 
@@ -23,21 +23,31 @@ The full description and utilities live on the property's own page, so they're f
 
 ## Land filter
 
-![The land slider set to 5 acres or more](screenshots/land-filter.jpg)
+![The land slider set to 1–5 acres and the £900k price band chosen](screenshots/land-filter.jpg)
 
-The **Land** slider next to List / Grid hides cards with less land than you choose, from 0.1 to 50 acres, or Any. It goes by the largest amount in acres each listing mentions, and your setting is remembered.
+The **Land** slider next to List / Grid has two handles. The left one sets the least land and the right one the most, each from 0.1 to 50 acres. At the far left the least is Any, and at the far right the most is Any. The value beside the slider says what's set: "1–5 acres", "1 acre or more", "Up to 5 acres" or "Any". The handles can't cross. Your setting is remembered.
 
-While it's set, every loaded listing's description is checked, not just the ones on screen. The next page only loads once they have been, so a high setting keeps loading pages until enough matches fill the screen. The count beside the slider shows the matches so far ("16 of 48 loaded").
+It goes by the largest amount in acres each listing mentions. A listing that mentions no amount counts as no land, so it's left out by a least and kept by a most.
 
-The largest amount can be land the property doesn't own, such as "set within a 270-acre estate", so check the highlighted sentence before getting excited.
+While either handle is set, every loaded listing's description is checked, not just the ones on screen. The next page only loads once they have been, so a narrow setting keeps loading pages until enough matches fill the screen. With a most set, a listing stays hidden until its page has been read, so it doesn't appear and then vanish. The count beside the filters shows the matches so far ("16 of 48 loaded").
+
+The largest amount can be land the property doesn't own, such as "set within a 270-acre estate". Check the highlighted sentence before getting excited, and bear in mind that a most can leave out a property for the same reason.
+
+## Price bands
+
+**Price**, under the other filters, is a row of buttons, one for each price band among the results loaded so far. **£800k** shows only listings priced £800,000 to £899,999, **£900k** shows £900,000 to £999,999, and so on (**£1.2m** is £1,200,000 to £1,299,999). **All** shows every price again. Rents go in bands of £250 a month (**£1,250** is £1,250 to £1,499 a month). Hover a button for its range and how many loaded listings are in it.
+
+Rightmove's own price filter includes both ends, so £800,000 to £900,000 also shows houses at exactly £900,000. The bands don't overlap.
+
+The bands come from the results loaded so far, so more can appear as the grid loads more pages. With a band chosen, the grid keeps loading pages until enough matches fill the screen. Listings with no price shown, such as "POA" (price on application), are in no band. The choice lasts for that search only. It works with the Land and Hide filters, and the count beside them shows the matches.
 
 ## Hide filter
 
-**Hide**, next to the land slider, opens a list of checkboxes for the services shown under Manual: **Oil** and **LPG** (heating), **Septic tank**, **Cesspit**, **Treatment plant** and **Private drainage** (drainage), and **Private water**. Tick any and the grid leaves out every listing that mentions one of them. The button shows what's ticked ("Oil, Septic tank"), and your choice is remembered.
+**Hide**, next to the land slider, opens a list of checkboxes for the services shown under Manual: **Oil** and **LPG** (heating), **Septic tank**, **Cesspit**, **Treatment plant** and **Private drainage** (drainage), and **Private water**. Tick any and the grid leaves out every listing that mentions one of them. **All of them**, at the top, ticks or unticks every service at once, and shows a dash when only some are ticked. The button shows what's ticked ("Oil, Septic tank", or "All"), and your choice is remembered.
 
 It works like the land slider. Every loaded listing's description and utilities are checked, the next page waits until they have been, and the count shows the matches so far. A listing stays hidden until its page has been read, so it doesn't appear and then vanish. If a page can't be read, only the search summary counts. The Land and Hide filters can be used together.
 
-It can only hide what a listing says. One that doesn't mention oil or a septic tank may still have one. **Private drainage** covers listings that say "private drainage" without naming the kind, so tick Septic tank, Cesspit and Treatment plant as well to leave out all drainage that isn't mains.
+It can only hide what a listing says. One that doesn't mention oil or a septic tank may still have one. **Private drainage** covers listings that say "private drainage" without naming the kind, so tick Septic tank, Cesspit and Treatment plant as well (or All of them) to leave out all drainage that isn't mains.
 
 ## Hiding properties
 
@@ -101,16 +111,16 @@ After editing any file, click the reload icon on the extension's card and refres
 
 | File | Role |
 | --- | --- |
-| `src/search.js` | Search pages: the grid with infinite scroll, the toolbar (List / Grid, the land slider, the Hide filter and the Hidden menu), the card buttons and the × that hides a property. Reads results from the page's `__NEXT_DATA__`, then from `/api/property-search/listing/search` for later pages and when you change filters. |
+| `src/search.js` | Search pages: the grid with infinite scroll, the toolbar (List / Grid, the land slider, the Hide filter, the Hidden menu and the price bands), the card buttons and the × that hides a property. Reads results from the page's `__NEXT_DATA__`, then from `/api/property-search/listing/search` for later pages and when you change filters. |
 | `src/property.js` | Property pages: the Gallery / Floorplans / Map bar, and routes Rightmove's `#/media`, `#/floorplan` and `#/map` links to the quick-look window. |
 | `src/ui.js` | The quick-look window (Details, Gallery, Map, and Hide property on search results), the land, style and manual badges, and DOM helpers, shared by both pages. |
 | `src/acres.js` | Finds amounts in acres in a listing's text, as labels and values for the cards, the gallery and the land filter. Rightmove's own size in acres is the floor area converted, so it isn't used. Also finds mentions of open plan and modern (Style), and of oil, LPG, septic tanks, cesspits, treatment plants, private drainage and private water (Manual), in the text and in the page's utilities. Lists those services for the Hide filter. |
-| `src/store.js` | Saves the hidden properties and the settings (List / Grid, Land, Hide) in the extension's storage in Chrome (`chrome.storage.local`), tells open tabs when they change, and saves and loads copies of the hidden properties as a file. |
+| `src/store.js` | Saves the hidden properties and the settings (List / Grid, least and most land, Hide) in the extension's storage in Chrome (`chrome.storage.local`), tells open tabs when they change, and saves and loads copies of the hidden properties as a file. |
 | `src/model.js` | Decodes a property page's embedded `__PAGE_MODEL` (photos, floorplans, location, description): read from the current page on a property page, fetched otherwise. |
 | `src/frame.js` | Marks a property page shown inside the quick-look window so the header and footer are hidden. |
 | `src/site.css` | Hides ad slots on every Rightmove page and frame. |
 | `src/ui.css` | Styles for the quick-look window and the shared buttons and badges. |
-| `src/search.css` | Styles for the grid, the toolbar and its menus, the × on cards and the Undo bar. |
+| `src/search.css` | Styles for the grid, the toolbar (the two-handled land slider, the menus and the price bands), the × on cards and the Undo bar. |
 | `src/property.css` | Styles for the property page bar. |
 | `rules/ads.json` | Network rules that block ad requests initiated by rightmove.co.uk. |
 

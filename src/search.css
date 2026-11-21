@@ -28,7 +28,7 @@ html.rmx-grid-on .wrapper:has(#l-searchResults) {
   margin-left: auto;
 }
 
-/* Land filter: least land, in acres. */
+/* Land filter: least and most land, in acres. */
 .rmx-landfilter {
   display: inline-flex;
   align-items: center;
@@ -46,11 +46,65 @@ html.rmx-grid-on .wrapper:has(#l-searchResults) {
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
-.rmx-landfilter input {
-  width: 180px;
+/* Two range inputs on one track: only their handles take clicks. --least and --most are
+   where the handles are, from 0% to 100%, for the coloured part of the track. */
+.rmx-range {
+  position: relative;
+  width: 200px;
+  height: 20px;
+  --least: 0%;
+  --most: 100%;
+}
+.rmx-range::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  left: 8px;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right,
+    var(--rmx-line) var(--least), var(--rmx-accent-ink) var(--least),
+    var(--rmx-accent-ink) var(--most), var(--rmx-line) var(--most));
+}
+.rmx-range input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
   margin: 0;
-  accent-color: var(--rmx-accent-ink);
+  background: none;
+  -webkit-appearance: none;
+  appearance: none;
+  pointer-events: none;
+}
+.rmx-range.is-least-on-top .rmx-range__least {
+  z-index: 2;
+}
+.rmx-range input::-webkit-slider-runnable-track {
+  height: 20px;
+  background: none;
+}
+.rmx-range input::-webkit-slider-thumb {
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border: 2px solid var(--rmx-accent-ink);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(10, 10, 20, 0.2);
   cursor: pointer;
+  pointer-events: auto;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.rmx-range input:focus {
+  outline: none;
+}
+.rmx-range input:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px rgba(0, 116, 95, 0.3);
 }
 .rmx-landfilter__value {
   min-width: 118px;
@@ -138,9 +192,20 @@ html.rmx-grid-on .wrapper:has(#l-searchResults) {
   cursor: pointer;
 }
 
-/* Hide: checkboxes for the manual services (oil, septic tank…). */
+/* Hide: checkboxes for the manual services (oil, septic tank…), and All above them. */
 .rmx-hidefilter.is-set .rmx-menu__value {
   color: var(--rmx-warn);
+}
+.rmx-hidefilter__all {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rmx-line);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
 }
 .rmx-hidefilter__group {
   display: grid;
@@ -205,6 +270,25 @@ html.rmx-grid-on .wrapper:has(#l-searchResults) {
 }
 .rmx-hiddenmenu__status:empty {
   display: none;
+}
+
+/* Price: a row of band buttons on its own line under the rest of the toolbar. */
+.rmx-pricebands {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.rmx-pricebands[hidden] {
+  display: none;
+}
+.rmx-pricebands .rmx-seg {
+  flex-wrap: wrap;
+}
+.rmx-pricebands .rmx-seg button {
+  padding: 5px 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Matches so far, while a filter is set. */
