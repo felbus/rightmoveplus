@@ -4,7 +4,7 @@
 
 # Rightmove Plus
 
-A Chrome extension that makes Rightmove easier to browse. Search results become a full-width grid that keeps scrolling through every result. Each card shows the land its listing mentions, and you can filter by acres, step through prices £100,000 at a time (the £700k's, then the £800k's), or hide listings with oil heating, a septic tank and the like. Click the × on a property you've ruled out and it stays out of your searches for good. Photos, floorplans and maps open in a quick-look window without leaving the page, and the adverts are gone.
+A Chrome extension that makes Rightmove easier to browse. Search results become a full-width grid that keeps scrolling through every result. Each card shows the land its listing mentions, and you can filter by acres, step through prices £100,000 at a time (the £700k's, then the £800k's) or one number of bedrooms at a time, or hide listings with oil heating, a septic tank and the like. Click the × on a property you've ruled out and it stays out of your searches for good. Photos, floorplans and maps open in a quick-look window without leaving the page, and the adverts are gone.
 
 ![Search results in the grid, with land, style and agent on every card](screenshots/grid.jpg)
 
@@ -35,15 +35,21 @@ The largest amount can be land the property doesn't own, such as "set within a 2
 
 ## Price bands
 
-**Price**, under the other filters, is a row of buttons that is always there on sale searches: **£500k**, **£600k**, **£700k**, **£800k**, **£900k**, **£1.0m**, **£1.1m**, **£1.2m**, **£1.3m** and **£1.4m**, each a band of £100,000. **£700k** means £700,000 to £799,999, and **£1.4m** means £1,400,000 to £1,499,999.
+**Price**, under the other filters, is a row of buttons that is always there on sale searches: **£500k**, **£600k**, **£700k**, **£800k**, **£900k**, **£1.0m**, **£1.1m**, **£1.2m**, **£1.3m**, **£1.4m** and **£1.5m**, each a band of £100,000. **£700k** means £700,000 to £799,999, and **£1.5m** means £1,500,000 to £1,599,999.
 
 Clicking a band changes Rightmove's own price filter, and the page reloads with Rightmove's results for it. For example, **£700k** sets the filter to £700,000 to £800,000. Rightmove then returns every property in that range, however many there are, rather than the grid picking them out of a longer list. Rightmove's filter includes both ends, so the grid hides the listings at exactly £800,000; those belong to the £800k band. The count beside the filters says how many are left ("37 of 44 loaded").
 
 **All** goes back to the price range the search had before you chose a band, such as £800,000 to £1,500,000. Hover over it to see which. The band you're on shows as selected, and it's still selected if you come back to the same search later.
 
-Rightmove's price dropdown doesn't list every £100,000 above £1 million. For the £1.1m, £1.2m, £1.3m and £1.4m bands, Rightmove still searches the band correctly, but its dropdown may not show the price.
+Rightmove's price dropdown doesn't list every £100,000 above £1 million. For the £1.1m, £1.2m, £1.3m, £1.4m and £1.5m bands, Rightmove still searches the band correctly, but its dropdown may not show the price.
 
 The row isn't shown for rentals.
+
+## Bedrooms
+
+**Beds**, under Price, is a row of buttons that is always there: **1**, **2**, **3**, **4**, **5**, **6** and **7+**. Each one sets both Rightmove's least and most bedrooms to that number and reloads the page, so **3** shows 3-bedroom properties only. **7+** sets the least to 7 with no most.
+
+**All** goes back to the bedrooms the search had before you chose a number, such as "3 bedrooms or more". Hover over it to see which. Beds and Price work together: **£900k** and **4** show 4-bedroom properties from £900,000 to £999,999. The Beds row shows for rentals too.
 
 ## Hide filter
 
@@ -115,16 +121,16 @@ After editing any file, click the reload icon on the extension's card and refres
 
 | File | Role |
 | --- | --- |
-| `src/search.js` | Search pages: the grid with infinite scroll, the toolbar (List / Grid, the land slider, the Hide filter, the Hidden menu and the price bands), the card buttons and the × that hides a property. Reads results from the page's `__NEXT_DATA__`, then from `/api/property-search/listing/search` for later pages and when you change filters. |
+| `src/search.js` | Search pages: the grid with infinite scroll, the toolbar (List / Grid, the land slider, the Hide filter, the Hidden menu, and the Price and Beds rows), the card buttons and the × that hides a property. Reads results from the page's `__NEXT_DATA__`, then from `/api/property-search/listing/search` for later pages and when you change filters. |
 | `src/property.js` | Property pages: the Gallery / Floorplans / Map bar, and routes Rightmove's `#/media`, `#/floorplan` and `#/map` links to the quick-look window. |
 | `src/ui.js` | The quick-look window (Details, Gallery, Map, and Hide property on search results), the land, style and manual badges, and DOM helpers, shared by both pages. |
 | `src/acres.js` | Finds amounts in acres in a listing's text, as labels and values for the cards, the gallery and the land filter. Rightmove's own size in acres is the floor area converted, so it isn't used. Also finds mentions of open plan and modern (Style), and of oil, LPG, septic tanks, cesspits, treatment plants, private drainage and private water (Manual), in the text and in the page's utilities. Lists those services for the Hide filter. |
-| `src/store.js` | Saves the hidden properties and the settings (List / Grid, least and most land, Hide) in the extension's storage in Chrome (`chrome.storage.local`), tells open tabs when they change, and saves and loads copies of the hidden properties as a file. |
+| `src/store.js` | Saves the hidden properties and the settings (List / Grid, least and most land, Hide, and the price and bedrooms to go back to with All) in the extension's storage in Chrome (`chrome.storage.local`), tells open tabs when they change, and saves and loads copies of the hidden properties as a file. |
 | `src/model.js` | Decodes a property page's embedded `__PAGE_MODEL` (photos, floorplans, location, description): read from the current page on a property page, fetched otherwise. |
 | `src/frame.js` | Marks a property page shown inside the quick-look window so the header and footer are hidden. |
 | `src/site.css` | Hides ad slots on every Rightmove page and frame. |
 | `src/ui.css` | Styles for the quick-look window and the shared buttons and badges. |
-| `src/search.css` | Styles for the grid, the toolbar (the two-handled land slider, the menus and the price bands), the × on cards and the Undo bar. |
+| `src/search.css` | Styles for the grid, the toolbar (the two-handled land slider, the menus, and the Price and Beds rows), the × on cards and the Undo bar. |
 | `src/property.css` | Styles for the property page bar. |
 | `rules/ads.json` | Network rules that block ad requests initiated by rightmove.co.uk. |
 

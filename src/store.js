@@ -1,6 +1,6 @@
 // Saved data, in the extension's own storage in Chrome (chrome.storage.local): the properties
-// you've hidden, and the settings (List / Grid, Land, Hide, and the price range a search had
-// before a price band was chosen). Rightmove can't clear this
+// you've hidden, and the settings (List / Grid, Land, Hide, and the price range and bedrooms a
+// search had before a price band or a number of bedrooms was chosen). Rightmove can't clear this
 // storage, and clearing cookies or site data doesn't either; removing the extension does.
 //
 // Each hidden property is its own entry, "hidden:<property number>", so two tabs hiding

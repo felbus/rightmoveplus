@@ -272,21 +272,21 @@ html.rmx-grid-on .wrapper:has(#l-searchResults) {
   display: none;
 }
 
-/* Price: a row of band buttons on its own line under the rest of the toolbar. */
-.rmx-pricebands {
+/* Price and Beds: rows of buttons, each on its own line under the rest of the toolbar. */
+.rmx-searchrow {
   display: flex;
   flex: 1 0 100%;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
-.rmx-pricebands[hidden] {
+.rmx-searchrow[hidden] {
   display: none;
 }
-.rmx-pricebands .rmx-seg {
+.rmx-searchrow .rmx-seg {
   flex-wrap: wrap;
 }
-.rmx-pricebands .rmx-seg button {
+.rmx-searchrow .rmx-seg button {
   padding: 5px 12px;
   font-variant-numeric: tabular-nums;
 }

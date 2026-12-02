@@ -191,8 +191,8 @@
   // ---------------------------------------------------------------------------
   // Filters: a Land slider with two handles that hides cards with less or more land than it's
   // set to; Hide, a dropdown of checkboxes that hides cards mentioning the manual services
-  // ticked (oil, septic tank…); and Price, a row of buttons that sets Rightmove's price filter
-  // to one £100,000 band. Land and services are mostly in the full description, so while either
+  // ticked (oil, septic tank…); and Price and Beds, rows of buttons that set Rightmove's own
+  // price and bedroom filters. Land and services are mostly in the full description, so while either
   // is set every card's property page is fetched, not just those near the screen, and the next
   // page waits until they have been. Prices are in the search results.
 
@@ -350,80 +350,106 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Price: a row of buttons, always the same, one for each £100,000 band from £500,000 to
-  // £1,499,999. "£700k" changes Rightmove's own price filter to £700,000 to £800,000, so
-  // Rightmove returns every property in the band, however many there are, and the grid then
-  // hides those at exactly £800,000 (Rightmove's price filter includes both ends). All goes
-  // back to the price range the search had before a band was chosen. Sale searches only.
+  // Price and Beds: rows of buttons, always the same, that each set a pair of Rightmove's own
+  // search filters and reload the page, so Rightmove returns every matching property, however
+  // many there are. All puts back what the search had before a button was chosen.
+  //
+  // Price has a button for each £100,000 band from £500,000 to £1,599,999. "£700k" sets
+  // Rightmove's price filter to £700,000 to £800,000, and the grid hides those at exactly
+  // £800,000, because Rightmove's filter includes both ends. Sale searches only.
+  //
+  // Beds has a button for each number of bedrooms from 1 to 6, which sets both the least and
+  // the most to that number ("3" is 3 bedrooms only), and 7+ for 7 or more.
+
+  // A row of buttons. Each option sets the search's `params` (['minPrice', 'maxPrice']) to its
+  // `min` and `max`, leaving out a null one; the option the search is on shows as chosen.
+  // `before` names the setting that remembers the search's own values, for All.
+  function searchRow({ label, params: [minName, maxName], options, before, allTitle }) {
+    const read = () => {
+      const q = new URLSearchParams(location.search);
+      return { min: Number(q.get(minName)) || null, max: Number(q.get(maxName)) || null };
+    };
+    const current = () => {
+      const { min, max } = read();
+      return options.find(o => o.min === min && o.max === max) || null;
+    };
+    // Changes the search, which reloads the page with Rightmove's new results.
+    async function choose(option) {
+      if (option && !current()) await store.setSetting(before, read());
+      const { min, max } = option || settings[before] || {};
+      const url = new URL(location.href);
+      const q = url.searchParams;
+      if (min != null) q.set(minName, min);
+      else q.delete(minName);
+      if (max != null) q.set(maxName, max);
+      else q.delete(maxName);
+      q.delete('index');
+      location.assign(url);
+    }
+    const choices = [null, ...options];
+    const buttons = choices.map(option => h('button', { type: 'button', title: option?.title }, option ? option.label : 'All'));
+    const el = h('div', { class: 'rmx-searchrow', role: 'group', 'aria-label': label, hidden: true },
+      h('span', { class: 'rmx-landfilter__label' }, label),
+      h('div', { class: 'rmx-seg' }, buttons));
+    el.addEventListener('click', e => {
+      const button = e.target.closest('button');
+      if (!button || button.getAttribute('aria-pressed') === 'true') return;
+      for (const b of buttons) b.setAttribute('aria-pressed', String(b === button));
+      choose(choices[buttons.indexOf(button)]);
+    });
+    // Attributes only: the page's observer watches for added and removed elements, not these.
+    function show(visible) {
+      const now = current();
+      el.hidden = !visible;
+      buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(choices[i] === now)));
+      buttons[0].title = allTitle(now ? settings[before] || {} : null);
+    }
+    return { el, current, show };
+  }
 
   const BAND = 100000;
-  const PRICE_BANDS = Array.from({ length: 10 }, (_, i) => 500000 + i * BAND); // £500k … £1.4m
+  const PRICE_BANDS = Array.from({ length: 11 }, (_, i) => 500000 + i * BAND); // £500k … £1.5m
   const pounds = amount => `£${Math.round(amount).toLocaleString('en-GB')}`;
   const bandLabel = band => (band < 1e6 ? `£${band / 1000}k` : `£${(band / 1e6).toFixed(1)}m`);
   const bandRange = band => `${pounds(band)} to ${pounds(band + BAND - 1)}`;
 
-  // The band the search is on: its price filter is exactly one of the bands. Otherwise null.
-  function currentBand() {
-    const q = new URLSearchParams(location.search);
-    const min = Number(q.get('minPrice'));
-    return PRICE_BANDS.includes(min) && Number(q.get('maxPrice')) === min + BAND ? min : null;
-  }
-
   // "£800,000 to £1,500,000", "£800,000 or more", "up to £1,500,000" or "any price".
-  function rangeText({ min, max } = {}) {
+  function priceText({ min, max }) {
     if (min && max) return `${pounds(min)} to ${pounds(max)}`;
     if (min) return `${pounds(min)} or more`;
     if (max) return `up to ${pounds(max)}`;
     return 'any price';
   }
 
-  // Changes the search's price filter, which reloads the page with Rightmove's new results.
-  async function goToBand(band) {
-    const url = new URL(location.href);
-    const q = url.searchParams;
-    if (band != null) {
-      if (currentBand() == null) {
-        await store.setSetting('priceBefore', { min: Number(q.get('minPrice')) || null, max: Number(q.get('maxPrice')) || null });
-      }
-      q.set('minPrice', band);
-      q.set('maxPrice', band + BAND);
-    } else {
-      const { min, max } = settings.priceBefore || {};
-      if (min) q.set('minPrice', min);
-      else q.delete('minPrice');
-      if (max) q.set('maxPrice', max);
-      else q.delete('maxPrice');
-    }
-    q.delete('index');
-    location.assign(url);
+  // "3 bedrooms", "2 to 4 bedrooms", "3 bedrooms or more", "up to 4 bedrooms" or "any number of bedrooms".
+  function bedsText({ min, max }) {
+    const beds = count => `${count} ${count === 1 ? 'bedroom' : 'bedrooms'}`;
+    if (min && max) return min === max ? beds(min) : `${min} to ${beds(max)}`;
+    if (min) return `${beds(min)} or more`;
+    if (max) return `up to ${beds(max)}`;
+    return 'any number of bedrooms';
   }
 
-  const priceButtons = [null, ...PRICE_BANDS].map(band => h('button', {
-    type: 'button', 'data-band': band ?? '',
-    title: band == null ? null
-      : `${bandRange(band)}. Sets Rightmove’s price filter to ${pounds(band)} to ${pounds(band + BAND)} and hides those at exactly ${pounds(band + BAND)}.`,
-  }, band == null ? 'All' : bandLabel(band)));
-  const priceRow = h('div', { class: 'rmx-pricebands', role: 'group', 'aria-label': 'Price band', hidden: true },
-    h('span', { class: 'rmx-landfilter__label' }, 'Price'),
-    h('div', { class: 'rmx-seg' }, priceButtons));
-  priceRow.addEventListener('click', e => {
-    const button = e.target.closest('button');
-    if (!button || button.getAttribute('aria-pressed') === 'true') return;
-    for (const b of priceButtons) b.setAttribute('aria-pressed', String(b === button));
-    goToBand(button.dataset.band ? Number(button.dataset.band) : null);
+  const priceRow = searchRow({
+    label: 'Price', params: ['minPrice', 'maxPrice'], before: 'priceBefore',
+    options: PRICE_BANDS.map(band => ({
+      min: band, max: band + BAND, label: bandLabel(band),
+      title: `${bandRange(band)}. Sets Rightmove’s price filter to ${pounds(band)} to ${pounds(band + BAND)} and hides those at exactly ${pounds(band + BAND)}.`,
+    })),
+    allTitle: before => (before ? `Back to ${priceText(before)}, the price range before you chose a band` : 'Every price in the search'),
   });
 
-  // Attributes only: the page's observer watches for added and removed elements, not these.
-  function showPriceBands() {
-    const band = currentBand();
-    priceRow.hidden = state.view !== 'grid' || state.channel === 'RENT';
-    for (const b of priceButtons) {
-      b.setAttribute('aria-pressed', String((b.dataset.band ? Number(b.dataset.band) : null) === band));
-    }
-    priceButtons[0].title = band == null
-      ? 'Every price in the search'
-      : `Back to ${rangeText(settings.priceBefore)}, the price range before you chose a band`;
-  }
+  const bedsRow = searchRow({
+    label: 'Beds', params: ['minBedrooms', 'maxBedrooms'], before: 'bedsBefore',
+    options: [
+      ...[1, 2, 3, 4, 5, 6].map(count => ({ min: count, max: count, label: String(count), title: `${bedsText({ min: count, max: count })} only` })),
+      { min: 7, max: null, label: '7+', title: '7 bedrooms or more' },
+    ],
+    allTitle: before => (before ? `Back to ${bedsText(before)}, the bedrooms before you chose a number` : 'Every number of bedrooms in the search'),
+  });
+
+  // The price band the search is on (its lowest price), or null.
+  const currentBand = () => priceRow.current()?.min ?? null;
 
   // Text is only set when it changes: setting it at all is a mutation, and mutations sync().
   let countQueued = false;
@@ -442,7 +468,8 @@
       hideAll.checked = all;
       hideAll.indeterminate = hidden.length > 0 && !all;
       showHiddenCount();
-      showPriceBands();
+      priceRow.show(state.view === 'grid' && state.channel !== 'RENT');
+      bedsRow.show(state.view === 'grid');
       const unread = checkingAll() ? [...gridEl().querySelectorAll('.rmx-card')].filter(c => c.rmxFailed).length : 0;
       set(filterCount, filtering() && loaded
         ? `${matchCount().toLocaleString('en-GB')} of ${loaded.toLocaleString('en-GB')} loaded${checkingAll() && landPending() ? ', checking…' : ''}${unread ? ` (${unread.toLocaleString('en-GB')} couldn’t be read)` : ''}`
@@ -634,7 +661,7 @@
         sync();
         applyFilters(); // the filters only apply to the grid
       }),
-      landFilter.el, hideFilter.el, hiddenMenu.el, filterCount, priceRow);
+      landFilter.el, hideFilter.el, hiddenMenu.el, filterCount, priceRow.el, bedsRow.el);
     for (const el of [landFilter.el, hideFilter.el, hiddenMenu.el, filterCount]) el.hidden = state.view !== 'grid';
     showFilterCount();
     const header = list.parentElement.querySelector('[class*="ResultsHeader_resultsHeader"]');
